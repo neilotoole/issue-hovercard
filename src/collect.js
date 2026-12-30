@@ -1,17 +1,24 @@
-// Look up every GitHub issue and PR that some files link to, for a data file that
+// Look up every issue and PR that some files link to, for a data file that
 // the browser script can use as a source. This runs in Node, not in the browser.
 
 import fs from "node:fs";
 import path from "node:path";
+import { isCard } from "./card.js";
 import { parseRef } from "./ref.js";
+import { ask, readCard } from "./trackers.js";
 
 /** @typedef {import("./card.js").Card} Card */
 /** @typedef {import("./ref.js").Ref} Ref */
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
 const TIMEOUT_MS = 30_000;
+const USER_AGENT = "issue-hovercard";
+// Without a language, Jira can name an item's status in any language it knows.
+const HEADERS = { "User-Agent": USER_AGENT, "Accept-Language": "en" };
 // GitHub can time out on a query for too many items.
 const BATCH_SIZE = 100;
+// How many items to look up at once on other trackers, which have no batches.
+const CONCURRENCY = 4;
 const TEXT_FILE = /\.(adoc|astro|htm|html|ipynb|md|mdx|markdown|rst|txt)$/i;
 const SKIP_DIRS = new Set([".git", "node_modules"]);
 
@@ -48,38 +55,45 @@ function listFiles(paths) {
 /**
  * Find the issues and PRs that some files link to.
  * @param {string[]} paths Files, or directories to search.
+ * @param {import("./ref.js").ParseOptions} [options]
  * @returns {Ref[]} Each item once, in order.
  */
-export function collectRefs(paths) {
+export function collectRefs(paths, options) {
   /** @type {Map<string, Ref>} */
   const refs = new Map();
   for (const file of listFiles(paths)) {
     const text = fs.readFileSync(file, "utf8");
-    for (const [url] of text.matchAll(/https?:\/\/(?:www\.)?github\.com\/[\w./-]+/gi)) {
-      // Drop the period of a sentence that ends with a URL.
-      const ref = parseRef(url.replace(/\.+$/, ""));
+    for (const [url] of text.matchAll(/https?:\/\/[\w.-]+(?::\d+)?\/[\w./-]+/gi)) {
+      // Drop the period of a sentence that ends with a URL, or Markdown's underscore.
+      const ref = parseRef(url.replace(/[._]+$/, ""), options);
       if (ref && !refs.has(ref.key)) {
         refs.set(ref.key, ref);
       }
     }
   }
   // Ignore case, as GitHub does.
-  const order = new Intl.Collator("en", { sensitivity: "base" }).compare;
+  const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
   return [...refs.values()].sort(
-    (a, b) => order(a.owner, b.owner) || order(a.repo, b.repo) || a.number - b.number,
+    (a, b) =>
+      order(a.tracker, b.tracker) ||
+      order(a.host, b.host) ||
+      order(a.project, b.project) ||
+      order(a.id, b.id),
   );
 }
 
 /**
- * Build one GraphQL query for some items. Item N is at rN.item.
+ * Build one GraphQL query for some items on GitHub. Item N is at rN.item.
  * @param {Ref[]} refs
  */
 export function buildQuery(refs) {
-  const items = refs.map(
-    ({ owner, repo, number }, i) =>
-      `r${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {` +
-      ` visibility item: issueOrPullRequest(number: ${number}) { ...card } }`,
-  );
+  const items = refs.map(({ project, id }, i) => {
+    const [owner, name] = project.split("/").map((part) => JSON.stringify(part));
+    return (
+      `r${i}: repository(owner: ${owner}, name: ${name}) {` +
+      ` visibility item: issueOrPullRequest(number: ${id}) { ...card } }`
+    );
+  });
   return `query {\n${items.join("\n")}\n}${QUERY_FRAGMENTS}`;
 }
 
@@ -139,25 +153,22 @@ export function toCards(refs, response, { includePrivate = false } = {}) {
 }
 
 /**
- * Look up the issues and PRs that some files link to.
- * @param {string[]} paths
- * @param {{ token: string, includePrivate?: boolean }} options
- * @returns {Promise<{ version: 1, checkedAt: string, cards: Record<string, Card | null> }>}
- * @throws {Error} If anything goes wrong, or there's nothing to show, so that a
- *   caller doesn't replace a good file with a bad one.
+ * Look up items on GitHub, in batches.
+ * @param {Ref[]} refs
+ * @param {{ token?: string, includePrivate?: boolean }} options
+ * @returns {Promise<Record<string, Card | null>>}
  */
-export async function collect(paths, { token, includePrivate }) {
-  const refs = collectRefs(paths);
-  if (refs.length === 0) {
-    throw new Error(`no links to GitHub issues or PRs in ${paths.join(", ")}`);
-  }
+async function lookUpGitHub(refs, { token, includePrivate }) {
   /** @type {Record<string, Card | null>} */
   const cards = {};
+  if (refs.length > 0 && !token) {
+    throw new Error("a GitHub token is required to look up items on GitHub");
+  }
   for (let i = 0; i < refs.length; i += BATCH_SIZE) {
     const batch = refs.slice(i, i + BATCH_SIZE);
     const res = await fetch(GRAPHQL_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "User-Agent": "issue-hovercard" },
+      headers: { Authorization: `Bearer ${token}`, "User-Agent": USER_AGENT },
       body: JSON.stringify({ query: buildQuery(batch) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -166,8 +177,66 @@ export async function collect(paths, { token, includePrivate }) {
     }
     Object.assign(cards, toCards(batch, await res.json(), { includePrivate }));
   }
-  if (!Object.values(cards).some(Boolean)) {
+  return cards;
+}
+
+/**
+ * Look up items on other trackers, without signing in, so only public items have
+ * cards. An item is left out if its tracker doesn't answer: one site that's down
+ * shouldn't stop the others' cards from being updated.
+ * @param {Ref[]} refs
+ * @returns {Promise<Record<string, Card | null>>}
+ */
+async function lookUpOthers(refs) {
+  /** @type {Record<string, Card | null>} */
+  const cards = {};
+  const queue = refs.values();
+  const work = async () => {
+    // The workers share the queue, so each item is taken once.
+    for (const ref of queue) {
+      try {
+        const card = await readCard(ref, await ask(ref, HEADERS));
+        if (card === null || isCard(card)) {
+          cards[ref.key] = card;
+        }
+      } catch {
+        // No answer, or one that isn't JSON.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, work));
+  return cards;
+}
+
+/**
+ * Look up the issues and PRs that some files link to.
+ * @param {string[]} paths
+ * @param {{ token?: string, includePrivate?: boolean, giteaHosts?: string[] }} options
+ *   The token is for GitHub. It isn't sent anywhere else.
+ * @returns {Promise<{ data: { version: 1, checkedAt: string, cards: Record<string, Card | null> }, refs: Ref[] }>}
+ *   The data to save, and every item that was looked up.
+ * @throws {Error} If GitHub can't be asked, or there's nothing to show, so that a
+ *   caller doesn't replace a good file with a bad one.
+ */
+export async function collect(paths, { token, includePrivate, giteaHosts }) {
+  const refs = collectRefs(paths, { giteaHosts });
+  if (refs.length === 0) {
+    throw new Error(`no links to issues or PRs in ${paths.join(", ")}`);
+  }
+  const [github, others] = await Promise.all([
+    lookUpGitHub(
+      refs.filter(({ tracker }) => tracker === "github"),
+      { token, includePrivate },
+    ),
+    lookUpOthers(refs.filter(({ tracker }) => tracker !== "github")),
+  ]);
+  const found = { ...github, ...others };
+  if (!Object.values(found).some(Boolean)) {
     throw new Error("none of the linked issues and PRs are available");
   }
-  return { version: 1, checkedAt: new Date().toISOString(), cards };
+  // Keep the file in a steady order, because the lookups finish in any order.
+  const cards = Object.fromEntries(
+    refs.filter(({ key }) => Object.hasOwn(found, key)).map(({ key }) => [key, found[key]]),
+  );
+  return { data: { version: 1, checkedAt: new Date().toISOString(), cards }, refs };
 }

@@ -83,7 +83,7 @@ export const CSS = `
 
 .state svg { width: 14px; height: 14px; fill: currentcolor; }
 .open, .additions { color: var(--open); }
-.merged { color: var(--merged); }
+.merged, .done { color: var(--merged); }
 .closed, .deletions { color: var(--closed); }
 .title { margin-bottom: 6px; font-weight: 700; }
 .note { margin-top: 4px; }

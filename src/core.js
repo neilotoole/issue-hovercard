@@ -1,23 +1,25 @@
-// Show a card for a link to a GitHub issue or PR, on hover or keyboard focus. If
+// Show a card for a link to an issue or PR, on hover or keyboard focus. If
 // anything fails, there's no card, and the link works as usual.
 
 import { cached, parseTTL } from "./cache.js";
 import { isDarkBehind, place } from "./page.js";
 import { parseRef } from "./ref.js";
 import { render } from "./render.js";
-import { chain, fileSource, functionSource, githubSource, remember } from "./sources.js";
+import { chain, fileSource, functionSource, liveSource, remember } from "./sources.js";
 
 /** @typedef {import("./card.js").Card} Card */
 /** @typedef {import("./ref.js").Ref} Ref */
 
 /**
  * @typedef {object} Options
- * @property {("github" | string | ((ref: Ref) => Card | null | undefined | Promise<Card | null | undefined>))[]} [sources]
- *   Where to look up cards, in order: "github" for GitHub's API, the URL of a
- *   JSON file, or your own function. The default is ["github"].
+ * @property {("live" | string | ((ref: Ref) => Card | null | undefined | Promise<Card | null | undefined>))[]} [sources]
+ *   Where to look up cards, in order: "live" to ask the item's own tracker,
+ *   the URL of a JSON file, or your own function. The default is ["live"].
  * @property {{ ttl: number | string }} [cache] Keep cards in the reader's
  *   browser for this long: milliseconds, or a string such as "10m" or "1h". By
  *   default, a card is kept only until the reader leaves the page.
+ * @property {string[]} [giteaHosts] Hosts that run Gitea or Forgejo, such as
+ *   "git.example.com". Codeberg and gitea.com are already known.
  * @property {"auto" | "light" | "dark"} [theme] By default, a card is dark if
  *   the page is dark behind its link.
  */
@@ -34,7 +36,7 @@ const SPACE = { gap: 6, edge: 8 };
 const RUNNING = Symbol.for("issue-hovercard");
 
 /** @param {Options} options */
-function lookupFor({ sources = ["github"], cache }) {
+function lookupFor({ sources = ["live"], cache }) {
   if (!Array.isArray(sources) || sources.length === 0) {
     throw new TypeError("issue-hovercard: sources must be an array with at least one source");
   }
@@ -45,7 +47,7 @@ function lookupFor({ sources = ["github"], cache }) {
     if (typeof source !== "string" || !source) {
       throw new TypeError(`issue-hovercard: invalid source: ${JSON.stringify(source)}`);
     }
-    return source === "github" ? githubSource() : fileSource(source);
+    return source === "live" ? liveSource() : fileSource(source);
   });
   const lookup = chain(all);
   return remember(cache ? cached(lookup, parseTTL(cache.ttl)) : lookup);
@@ -72,7 +74,7 @@ function linkOf(event) {
  * @returns {{ destroy: () => void }}
  */
 export function init(options = {}) {
-  const { theme = "auto" } = options;
+  const { theme = "auto", giteaHosts } = options;
   if (!["auto", "light", "dark"].includes(theme)) {
     throw new TypeError(`issue-hovercard: invalid theme: ${JSON.stringify(theme)}`);
   }
@@ -130,7 +132,7 @@ export function init(options = {}) {
     if (active?.link === link) {
       return;
     }
-    const ref = parseRef(link.href);
+    const ref = parseRef(link.href, { giteaHosts });
     if (!ref) {
       return;
     }

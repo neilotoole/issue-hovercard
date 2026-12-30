@@ -20,7 +20,8 @@
   </head>
   <body>
     <h1>issue-hovercard</h1>
-    <p>Point at a link, or press Tab to reach it. These cards come straight from GitHub.</p>
+    <p>Point at a link, or press Tab to reach it. These cards come straight from each tracker.</p>
+    <h2>GitHub</h2>
     <ul>
       <li>An open issue: <a href="https://github.com/jupyter-book/test-repo/issues/1">#1</a></li>
       <li>A closed issue: <a href="https://github.com/jupyter-book/test-repo/issues/2">#2</a></li>
@@ -29,6 +30,18 @@
       <li>A merged PR: <a href="https://github.com/jupyter-book/test-repo/pull/5">#5</a></li>
       <li>A closed PR: <a href="https://github.com/jupyter-book/test-repo/pull/6">#6</a></li>
       <li>Not an issue, so no card: <a href="https://github.com/jupyter-book/test-repo">test-repo</a></li>
+    </ul>
+    <h2>Other trackers</h2>
+    <ul>
+      <li>GitLab issue: <a href="https://gitlab.com/gitlab-org/gitlab/-/issues/500000">#500000</a></li>
+      <li>GitLab merge request: <a href="https://gitlab.com/gitlab-org/gitlab/-/merge_requests/200000">!200000</a></li>
+      <li>Self-hosted GitLab: <a href="https://invent.kde.org/plasma/kwin/-/merge_requests/1">plasma/kwin!1</a></li>
+      <li>Gitea: <a href="https://gitea.com/gitea/tea/pulls/1">gitea/tea#1</a></li>
+      <li>Bitbucket: <a href="https://bitbucket.org/atlassian/aui/pull-requests/5663">atlassian/aui#5663</a></li>
+      <li>
+        Jira: <a href="https://issues.apache.org/jira/browse/KAFKA-1">KAFKA-1</a>
+        (no card here, because Jira needs a data file)
+      </li>
     </ul>
     <button type="button" onclick="document.body.classList.toggle('dark')">Switch theme</button>
     <script type="module" src="../src/index.js"></script>

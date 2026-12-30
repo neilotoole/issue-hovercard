@@ -32,6 +32,13 @@ test("cardText says so when an open item's status is old", () => {
   assert.equal(cardText(card, now - 2 * DAY, now).note, null);
 });
 
+test("cardText uses a tracker's own label, and leaves out a missing date", () => {
+  const jira = { type: "issue", state: "done", label: "Resolved", title: "t" };
+  assert.ok(isCard(jira));
+  const { label, icon, date } = cardText(jira, now, now);
+  assert.deepEqual([label, icon, date], ["Resolved", "issue-closed", null]);
+});
+
 test("isCard rejects what a card can't show", () => {
   assert.ok(isCard(card));
   for (const bad of [
@@ -42,6 +49,8 @@ test("isCard rejects what a card can't show", () => {
     { ...card, title: 1 },
     { ...card, author: null },
     { ...card, date: "yesterday" },
+    { ...card, date: null },
+    { ...card, label: {} },
     { ...card, state: "locked" },
     { ...card, state: "toString" },
   ]) {

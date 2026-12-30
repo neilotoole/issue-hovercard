@@ -7,6 +7,7 @@ import { after, afterEach, before, mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isCard } from "../src/card.js";
 import { buildQuery, collect, collectRefs, toCards } from "../src/collect.js";
+import { parseRef } from "../src/ref.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 let dir;
@@ -30,6 +31,12 @@ before(() => {
     Array.from({ length: 250 }, (_, i) => `https://github.com/a/b/issues/${i + 1}`).join("\n"),
   );
   write("none.md", "nothing");
+  write(
+    "mixed.md",
+    "https://gitlab.com/g/p/-/issues/1, _https://codeberg.org/o/r/pulls/2_,\n" +
+      "https://down.example/g/p/-/issues/3 https://x.org/jira/browse/ABC-4.\n" +
+      "https://github.com/a/b/issues/5",
+  );
 });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 afterEach(() => mock.restoreAll());
@@ -43,7 +50,7 @@ const issue = {
   closedAt: "2026-01-02T00:00:00Z",
 };
 const pr = { ...issue, __typename: "PullRequest", isDraft: false, additions: 1, deletions: 2 };
-const refs = [{ key: "a/b#1" }];
+const refs = [parseRef("https://github.com/a/b/issues/1")];
 const one = (item, visibility = "PUBLIC", options = {}) =>
   toCards(refs, { data: { r0: { visibility, item } } }, options)["a/b#1"];
 
@@ -113,9 +120,62 @@ test("collect asks in batches", async () => {
     ]);
     return Response.json({ data: Object.fromEntries(data) });
   });
-  const { cards } = await collect([path.join(dir, "many.md")], { token: "x" });
+  const { data } = await collect([path.join(dir, "many.md")], { token: "x" });
   assert.equal(fetched.mock.callCount(), 3);
-  assert.equal(Object.values(cards).filter(Boolean).length, 250);
+  assert.equal(Object.values(data.cards).filter(Boolean).length, 250);
+});
+
+test("collect asks other trackers, but doesn't send them the token", async () => {
+  const fields = {
+    summary: "t",
+    status: { name: "Open" },
+    created: "2026-01-01T00:00:00.000+0000",
+  };
+  const fetched = mock.method(globalThis, "fetch", async (url) => {
+    const { host } = new URL(url);
+    if (host === "down.example") {
+      throw new Error("no answer");
+    }
+    return {
+      "api.github.com": () =>
+        Response.json({ data: { r0: { visibility: "PUBLIC", item: issue } } }),
+      "gitlab.com": () =>
+        Response.json({ title: "t", state: "opened", created_at: issue.createdAt }),
+      "codeberg.org": () => new Response("", { status: 404 }),
+      "x.org": () => Response.json({ fields }),
+    }[host]();
+  });
+  const { data, refs } = await collect([path.join(dir, "mixed.md")], { token: "secret" });
+  assert.deepEqual(
+    Object.entries(data.cards).map(([key, card]) => [key, card?.title ?? null]),
+    [
+      ["codeberg.org/o/r#2", null],
+      ["a/b#5", "t"],
+      ["gitlab.com/g/p#1", "t"],
+      ["x.org/jira/abc-4", "t"],
+    ],
+  );
+  const jira = fetched.mock.calls.find(({ arguments: [url] }) => url.includes("x.org"));
+  assert.equal(jira.arguments[1].headers["Accept-Language"], "en");
+  // The host that's down is only missing.
+  assert.equal(refs.length, 5);
+  const sent = fetched.mock.calls.filter(({ arguments: [, init] }) =>
+    JSON.stringify(init).includes("secret"),
+  );
+  assert.deepEqual(
+    sent.map(({ arguments: [url] }) => url),
+    ["https://api.github.com/graphql"],
+  );
+});
+
+test("collect needs a token only for GitHub", async () => {
+  mock.method(globalThis, "fetch", async () =>
+    Response.json({ title: "t", state: "opened", created_at: issue.createdAt }),
+  );
+  await assert.rejects(collect([path.join(dir, "mixed.md")], {}), /token/);
+  const file = path.join(dir, "gitlab.md");
+  fs.writeFileSync(file, "https://gitlab.com/g/p/-/issues/1");
+  assert.equal(Object.keys((await collect([file], {})).data.cards).length, 1);
 });
 
 test("collect fails when there's nothing to show", async () => {
@@ -133,7 +193,7 @@ test("the command checks its arguments", () => {
   assert.match(run(["--help"]).stdout, /^Usage/);
   assert.match(run(["docs"]).stderr, /--out/);
   const noToken = run(["--out", path.join(dir, "x.json"), dir]);
-  assert.match(noToken.stderr, /GITHUB_TOKEN/);
+  assert.match(noToken.stderr, /GitHub token/);
   assert.equal(noToken.status, 1);
 });
 

@@ -1,6 +1,6 @@
 # issue-hovercard
 
-Hover over a link to a GitHub issue or pull request, and see what it's about:
+Hover over a link to an issue or pull request, and see what it's about:
 
 ```text
 neilotoole/sq #2536                             [Merged]
@@ -18,21 +18,42 @@ Add this to your page:
 <script type="module" src="https://cdn.jsdelivr.net/npm/issue-hovercard@1"></script>
 ```
 
-That's all. Every link to an issue or PR in a public GitHub repo now has a card, including links that
-are added to the page later. A card also opens on keyboard focus. There are no cards on touch
-screens. If a card can't be shown for any reason, the link works as usual.
+That's all. Links to public issues and PRs now have cards, including links that are added to the page
+later. A card also opens on keyboard focus. There are no cards on touch screens. If a card can't be
+shown for any reason, the link works as usual.
+
+## Trackers
+
+| Tracker         | With the script alone | With a [data file](#use-your-own-data-file) |
+| --------------- | --------------------- | ------------------------------------------- |
+| GitHub          | Yes                   | Yes                                         |
+| GitLab          | Yes                   | Yes                                         |
+| Gitea, Forgejo  | Yes                   | Yes                                         |
+| Bitbucket (PRs) | Yes                   | Yes                                         |
+| Jira            | No                    | Yes                                         |
+
+- **GitLab:** self-hosted sites work too, unless GitLab is in a subdirectory of its host.
+- **Gitea and Forgejo:** Codeberg and gitea.com work. For any other site, set
+  [`giteaHosts`](#options).
+- **Jira** refuses requests that come from other websites' pages, so it needs a data file. Some
+  self-hosted sites of the other trackers do that too, in some or all browsers.
+- **Bitbucket** doesn't say when a PR was merged or declined, so those cards have no date.
+- **Only public items have cards.** The exception is a data file that
+  [includes private GitHub repos](#use-your-own-data-file).
+
+GitHub Enterprise Server and Bitbucket Data Center aren't supported.
 
 ## What to know about live lookups
 
-By default, the reader's browser asks GitHub about a link when the reader first points at it, and
+By default, the reader's browser asks the tracker about a link when the reader first points at it, and
 remembers the answer until they leave the page.
 
-- **There's a limit.** GitHub allows 60 of these lookups an hour for each IP address. People in the
+- **There are limits.** GitHub allows 60 of these lookups an hour for each IP address. People in the
   same office may share an address, and other sites that ask GitHub count too. At the limit, there are
-  no new cards until it resets.
-- **GitHub sees the reader's IP address** and your site's domain, but no cookies and not which page
-  the reader is on.
-- **Never add a GitHub token to your page.** Anyone could read it.
+  no new cards until it resets. Other trackers have limits of their own.
+- **The tracker sees the reader's IP address** and your site's domain, but no cookies and not which
+  page the reader is on.
+- **Never add an access token to your page.** Anyone could read it.
 
 If any of that is a problem, use the options below.
 
@@ -50,11 +71,12 @@ To set options, use `issue-hovercard/core`, which doesn't start by itself:
 
 With a bundler, run `npm install issue-hovercard`, then `import { init } from "issue-hovercard/core"`.
 
-| Option    | Default      | Description                                                                                                                                |
-| --------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cache`   | None         | `{ ttl }` keeps cards in the reader's browser (`localStorage`) between pages. `ttl` is in milliseconds, or a string such as `10m` or `1h`. |
-| `sources` | `["github"]` | Where to look up cards, in order. See [Sources](#sources).                                                                                 |
-| `theme`   | `"auto"`     | `"light"`, `"dark"`, or `"auto"` to match the page behind the link.                                                                        |
+| Option       | Default    | Description                                                                                                                                |
+| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cache`      | None       | `{ ttl }` keeps cards in the reader's browser (`localStorage`) between pages. `ttl` is in milliseconds, or a string such as `10m` or `1h`. |
+| `giteaHosts` | None       | Hosts that run Gitea or Forgejo, such as `["git.example.com"]`.                                                                            |
+| `sources`    | `["live"]` | Where to look up cards, in order. See [Sources](#sources).                                                                                 |
+| `theme`      | `"auto"`   | `"light"`, `"dark"`, or `"auto"` to match the page behind the link.                                                                        |
 
 `init` returns an object with a `destroy()` method, which removes the cards.
 
@@ -62,15 +84,17 @@ With a bundler, run `npm install issue-hovercard`, then `import { init } from "i
 
 Each source is one of these:
 
-- `"github"`: GitHub's API, as described above.
+- `"live"`: the item's own tracker, as described above.
 - The URL of a JSON file. See [Use your own data file](#use-your-own-data-file).
-- A function that gets `{ owner, repo, number, type, key }` and returns a card, or a promise of one.
+- A function that gets a reference to an item, and returns a card or a promise of one. A reference is
+  such as `{ tracker: "gitlab", host: "gitlab.com", project: "a/b", id: "1", type: "issue" }`. For
+  Jira, `id` is such as `ABC-1`. This is the way to show private items, from your own backend.
 
 If a source fails or returns `undefined`, the next one is tried. If it returns `null`, there's no card.
 
 ```js
-init({ sources: ["/issue-cards.json", "github"] }); // your file, then GitHub
-init({ sources: ["/issue-cards.json"] }); // never GitHub
+init({ sources: ["/issue-cards.json", "live"] }); // your file, then the tracker
+init({ sources: ["/issue-cards.json"] }); // never the tracker
 init({ sources: [(ref) => lookUp(ref)] }); // your own function
 ```
 
@@ -88,9 +112,12 @@ A card looks like this:
 }
 ```
 
-`type` is `issue` or `pr`. `state` is `open`, `draft`, `merged`, `closed`, `not_planned` or
-`duplicate`. `date` is when it was merged or closed, or when it was opened if it's still open. Only a
-PR has `additions` and `deletions`, which are optional.
+- `type` is `issue` or `pr`.
+- `state` is `open`, `draft`, `merged`, `closed`, `not_planned`, `duplicate` or `done`.
+- `label` is what to call the state, such as `In Review`, if not its usual name.
+- `date` is when it was merged or closed, or when it was opened if it's still open.
+
+Only `type`, `state` and `title` are required.
 
 ### Colors
 
@@ -111,7 +138,8 @@ The card uses your page's font. To change its colors, set any of these CSS prope
 ## Use your own data file
 
 A scheduled job can look up every issue and PR that your site links to, and save the cards in a JSON
-file. Then there's no limit for readers, and cards open faster. This GitHub Action does that:
+file. Then there's no limit for readers, cards open faster, and links to Jira have cards too. This
+GitHub Action does that:
 
 ```yaml
 name: Issue cards
@@ -138,14 +166,16 @@ jobs:
 | ----------------- | ------------------ | ---------------------------------------------------------------------------------------- |
 | `paths`           | Required           | The files and directories to search for links, one per line.                             |
 | `branch`          | None               | Publish the data as `issue-cards.json` on this branch, which must be only for this file. |
-| `include-private` | `false`            | Include items in repos that aren't public.                                               |
-| `token`           | The workflow's own | The token to look up items with.                                                         |
+| `gitea-hosts`     | None               | Hosts that run Gitea or Forgejo, one per line.                                           |
+| `include-private` | `false`            | Include items in GitHub repos that aren't public.                                        |
+| `token`           | The workflow's own | The token to look up items on GitHub with. It isn't sent to other trackers.              |
 
 The `file` output is the path of the JSON file, if you'd rather publish it another way.
 
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal
-> repos are left out unless you set `include-private`.
+> GitHub repos are left out unless you set `include-private`. Other trackers are asked without signing
+> in, so their private items are always left out.
 
 Then serve the file from your own site. For example, on Netlify, add this to `_redirects`:
 
@@ -156,11 +186,13 @@ Then serve the file from your own site. For example, on Netlify, add this to `_r
 If your host can't do that, use the `raw.githubusercontent.com` URL as the source. Readers' browsers
 then contact GitHub, but the limit of 60 an hour doesn't apply.
 
-You can also write the file when you build your site:
+You can also write the file when you build your site, on GitLab CI or anywhere else with Node:
 
 ```bash
 GITHUB_TOKEN=... npx issue-hovercard --out public/issue-cards.json docs
 ```
+
+`GITHUB_TOKEN` is needed only if you link to GitHub.
 
 ## Browser support
 

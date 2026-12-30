@@ -3,6 +3,7 @@
 // can't say. After undefined, the next source gets a turn.
 
 import { isCard } from "./card.js";
+import { ask, readCard, TRACKERS } from "./trackers.js";
 
 /** @typedef {import("./card.js").Card} Card */
 /** @typedef {import("./ref.js").Ref} Ref */
@@ -13,56 +14,21 @@ import { isCard } from "./card.js";
  */
 /** @typedef {(ref: Ref) => Promise<Found | null | undefined>} Source */
 
-const API = "https://api.github.com";
 const TIMEOUT_MS = 8000;
 // The version of the data file that src/collect.js writes.
 const FILE_VERSION = 1;
 
 /**
- * Turn an issue or PR from GitHub's REST API into a card.
- * @param {any} item
- * @returns {Card}
- */
-export function fromRest(item) {
-  // The issues API puts a PR's merge date in pull_request, and the pulls API doesn't.
-  const mergedAt = item.merged_at ?? item.pull_request?.merged_at;
-  const isPR = Boolean(item.pull_request || item.head);
-  /** @type {Card["state"]} */
-  let state = "closed";
-  let date = item.closed_at;
-  if (mergedAt) {
-    state = "merged";
-    date = mergedAt;
-  } else if (item.state === "open") {
-    state = item.draft ? "draft" : "open";
-    date = item.created_at;
-  } else if (item.state_reason === "not_planned" || item.state_reason === "duplicate") {
-    state = item.state_reason;
-  }
-  return {
-    type: isPR ? "pr" : "issue",
-    state,
-    title: item.title,
-    // GitHub shows a deleted user as "ghost".
-    author: item.user?.login ?? "ghost",
-    date,
-    ...(Number.isInteger(item.additions) && {
-      additions: item.additions,
-      deletions: item.deletions,
-    }),
-  };
-}
-
-/**
- * When to ask GitHub again after a response, in epoch milliseconds, or 0 for now.
+ * When to ask a tracker again after a response, in epoch milliseconds, or 0 for now.
+ * @param {Ref} ref
  * @param {Response} res
  * @param {number} now
  */
-export function retryAt(res, now) {
+function retryAt({ tracker }, res, now) {
   if (res.headers.get("x-ratelimit-remaining") === "0") {
     return Number(res.headers.get("x-ratelimit-reset")) * 1000 || now + 60_000;
   }
-  if (res.status === 403 || res.status === 429) {
+  if (res.status === 429 || (res.status === 403 && tracker === "github")) {
     // GitHub's advice is to wait at least a minute if it doesn't say how long.
     return now + (Number(res.headers.get("retry-after")) || 60) * 1000;
   }
@@ -70,30 +36,26 @@ export function retryAt(res, now) {
 }
 
 /**
- * Ask GitHub about each item, without signing in.
+ * Ask each item's own tracker, without signing in.
  * @returns {Source}
  */
-export function githubSource() {
-  let blockedUntil = 0;
-  return async ({ owner, repo, number, type }) => {
-    if (Date.now() < blockedUntil) {
+export function liveSource() {
+  /**
+   * When each host can be asked again.
+   * @type {Map<string, number>}
+   */
+  const blockedUntil = new Map();
+  return async (ref) => {
+    const { tracker, host } = ref;
+    if (TRACKERS[tracker].serverOnly || Date.now() < (blockedUntil.get(host) ?? 0)) {
       return undefined;
     }
-    // Only the pulls API has a PR's line counts.
-    const kind = type === "pr" ? "pulls" : "issues";
-    const res = await fetch(`${API}/repos/${owner}/${repo}/${kind}/${number}`, {
-      headers: { Accept: "application/vnd.github+json" },
-      credentials: "omit",
-      // GitHub doesn't need to know which page the reader is on.
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const now = Date.now();
-    blockedUntil = Math.max(blockedUntil, retryAt(res, now));
-    if (res.status === 404 || res.status === 410) {
-      return null;
-    }
-    return res.ok ? { card: fromRest(await res.json()), checkedAt: now } : undefined;
+    const res = await ask(ref);
+    const checkedAt = Date.now();
+    // Another request may have set a later time.
+    blockedUntil.set(host, Math.max(blockedUntil.get(host) ?? 0, retryAt(ref, res, checkedAt)));
+    const card = await readCard(ref, res);
+    return card && { card, checkedAt };
   };
 }
 

@@ -4,10 +4,12 @@
  * The facts that a card shows.
  * @typedef {object} Card
  * @property {"issue" | "pr"} type
- * @property {"open" | "draft" | "merged" | "closed" | "not_planned" | "duplicate"} state
+ * @property {"open" | "draft" | "merged" | "closed" | "not_planned" | "duplicate" | "done"} state
+ * @property {string} [label] What to call the state, such as "In Review", if not
+ *   its usual name.
  * @property {string} title
- * @property {string} author
- * @property {string} date When the item reached its state, or was opened if it's
+ * @property {string} [author]
+ * @property {string} [date] When the item reached its state, or was opened if it's
  *   still open. An ISO 8601 string.
  * @property {number} [additions] PRs only.
  * @property {number} [deletions] PRs only.
@@ -23,6 +25,7 @@ const STATES = {
   closed: ["Closed", "closed", "git-pull-request-closed", "issue-closed"],
   not_planned: ["Closed as not planned", "closed", "git-pull-request-closed", "skip"],
   duplicate: ["Closed as duplicate", "closed", "git-pull-request-closed", "skip"],
+  done: ["Done", "resolved", "git-merge", "issue-closed"],
 };
 
 /**
@@ -34,9 +37,10 @@ const STATES = {
 export function isCard(card) {
   return (
     typeof card?.title === "string" &&
-    typeof card.author === "string" &&
-    typeof card.date === "string" &&
-    !Number.isNaN(Date.parse(card.date)) &&
+    ["string", "undefined"].includes(typeof card.author) &&
+    ["string", "undefined"].includes(typeof card.label) &&
+    (card.date === undefined ||
+      (typeof card.date === "string" && !Number.isNaN(Date.parse(card.date)))) &&
     Object.hasOwn(STATES, card.state)
   );
 }
@@ -77,9 +81,9 @@ export function cardText(card, checkedAt, now = Date.now()) {
   const [label, verb, prIcon, issueIcon] = STATES[card.state];
   const canChange = card.state === "open" || card.state === "draft";
   return {
-    label,
+    label: card.label ?? label,
     icon: card.type === "pr" ? prIcon : issueIcon,
-    date: `${verb} ${formatDate(card.date)}`,
+    date: card.date ? `${verb} ${formatDate(card.date)}` : null,
     additions: formatCount("+", card.additions),
     deletions: formatCount("-", card.deletions),
     note: canChange && now - checkedAt > DAY_MS ? `Status as of ${formatDate(checkedAt)}` : null,

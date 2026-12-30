@@ -1,0 +1,330 @@
+// Hover and focus tests in real browsers. Every request is answered here, so the
+// tests don't use the network. Run `npm run build` first: most of them use the
+// built script, in the same way that a site does.
+
+import fs from "node:fs";
+import { expect, test } from "@playwright/test";
+
+const SITE = "http://site.test";
+const ROOT = new URL("../../", import.meta.url);
+const CARD = "issue-hovercard";
+const DROP_IN = '<script type="module" src="/dist/issue-hovercard.js"></script>';
+const LINKS = `
+  <p style="margin: 200px 300px 0">
+    See <a id="issue" href="https://github.com/a/b/issues/1">#1</a> and
+    <a id="pr" href="https://github.com/a/b/pull/2">the <code>PR</code></a> and
+    <a id="other" href="https://github.com/a/b">a repo</a>.
+  </p>`;
+
+const issue = {
+  title: "Fix `parse` & <b>bold</b>",
+  state: "open",
+  user: { login: "alice" },
+  created_at: "2026-01-02T12:00:00Z",
+};
+const pr = {
+  title: "Add a thing",
+  state: "closed",
+  user: { login: "bob" },
+  created_at: "2026-01-02T12:00:00Z",
+  closed_at: "2026-01-03T12:00:00Z",
+  merged_at: "2026-01-03T12:00:00Z",
+  head: {},
+  additions: 1745,
+  deletions: 465,
+};
+
+const core = (options) =>
+  `<script type="module">import { init } from "/src/core.js"; init(${options});</script>`;
+
+/**
+ * Open a page, and record the requests to GitHub and for data files.
+ * @param {import("@playwright/test").Page} page
+ */
+async function openPage(page, body, { headers = {}, github, files = {} } = {}) {
+  const requests = [];
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === "https://api.github.com") {
+      requests.push(url.pathname);
+      const reply = github ?? { json: url.pathname.includes("/pulls/") ? pr : issue };
+      return route.fulfill({ ...reply, headers: { "access-control-allow-origin": "*" } });
+    }
+    if (url.origin !== SITE) {
+      return route.abort();
+    }
+    if (url.pathname in files) {
+      requests.push(url.pathname);
+      return route.fulfill({ json: files[url.pathname] });
+    }
+    if (/^\/(src|dist)\//.test(url.pathname)) {
+      const script = fs.readFileSync(new URL(`.${url.pathname}`, ROOT), "utf8");
+      return route.fulfill({ contentType: "text/javascript", body: script });
+    }
+    return route.fulfill({ contentType: "text/html", headers, body: `<!doctype html>${body}` });
+  });
+  await page.goto(SITE, { waitUntil: "load" });
+  return requests;
+}
+
+/** Wait long enough that a card would have opened. */
+const settle = (page) => page.waitForTimeout(600);
+
+test("the script tag alone shows a card on hover", async ({ page }) => {
+  const requests = await openPage(page, LINKS + DROP_IN);
+  await page.hover("#pr");
+  const card = page.locator(CARD);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("a/b #2");
+  await expect(card).toContainText("Merged");
+  await expect(card).toContainText("Add a thing");
+  await expect(card).toContainText("bob · merged Jan 3, 2026 · +1,745 -465");
+  expect(requests).toEqual(["/repos/a/b/pulls/2"]);
+
+  // Moving to the card keeps it open, and leaving closes it.
+  await card.hover();
+  await page.waitForTimeout(400);
+  await expect(card).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(card).toHaveCount(0);
+
+  // The second time, the card is remembered.
+  await page.hover("#pr");
+  await expect(card).toBeVisible();
+  expect(requests).toHaveLength(1);
+});
+
+test("a title can't add HTML", async ({ page }) => {
+  await openPage(page, LINKS + DROP_IN);
+  await page.hover("#issue");
+  const title = page.locator(CARD).locator(".title");
+  await expect(title).toHaveText("Fix parse & <b>bold</b>");
+  await expect(title.locator("code")).toHaveText("parse");
+  await expect(title.locator("b")).toHaveCount(0);
+});
+
+test("a link that the pointer only passes over isn't looked up", async ({ page }) => {
+  const requests = await openPage(page, LINKS + DROP_IN);
+  await page.hover("#issue");
+  await page.mouse.move(5, 5);
+  await page.hover("#other");
+  await settle(page);
+  // A slow machine can take longer than the delay to move the pointer away, but
+  // no card opens.
+  expect(requests.length).toBeLessThanOrEqual(1);
+  await expect(page.locator(CARD)).toHaveCount(0);
+});
+
+test("only one card is open at a time", async ({ page }) => {
+  await openPage(page, LINKS + DROP_IN + DROP_IN.replace(".js", ".js?copy"));
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toContainText("#1");
+  await page.hover("#pr");
+  await expect(page.locator(CARD)).toContainText("#2");
+  await expect(page.locator(CARD)).toHaveCount(1);
+});
+
+test("keyboard focus shows a card, and Escape closes it", async ({ page, browserName }) => {
+  await openPage(page, LINKS.replace('id="issue"', 'id="issue" aria-describedby="mine"') + DROP_IN);
+  // Safari skips links on Tab unless a setting is on, so use Option-Tab there.
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(page.locator("#issue")).toBeFocused();
+  await expect(page.locator(CARD)).toBeVisible();
+  await expect(page.locator("#issue")).toHaveAttribute("aria-describedby", "mine issue-hovercard");
+  await expect(page.locator("#issue")).toHaveAccessibleDescription(/Fix parse/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(CARD)).toHaveCount(0);
+  await expect(page.locator("#issue")).toHaveAttribute("aria-describedby", "mine");
+});
+
+test("a click closes the card", async ({ page }) => {
+  await openPage(
+    page,
+    `${LINKS + DROP_IN}<script>addEventListener("click", (e) => e.preventDefault())</script>`,
+  );
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toBeVisible();
+  await page.click("#issue");
+  await expect(page.locator(CARD)).toHaveCount(0);
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+});
+
+test("a touch doesn't show a card", async ({ browser, browserName }) => {
+  test.skip(browserName === "firefox", "Playwright can't send touches to Firefox on the desktop");
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await context.newPage();
+  const requests = await openPage(
+    page,
+    `${LINKS + DROP_IN}<script>addEventListener("click", (e) => e.preventDefault())</script>`,
+  );
+  await page.tap("#issue");
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await context.close();
+});
+
+test("links added later, and links in a shadow root, have cards", async ({ page }) => {
+  await openPage(page, `<div id="app" style="margin: 200px"></div>${DROP_IN}`);
+  await page.evaluate(() => {
+    const app = document.querySelector("#app");
+    app.innerHTML = '<a id="late" href="https://github.com/a/b/issues/1">late</a> <span></span>';
+    app.querySelector("span").attachShadow({ mode: "open" }).innerHTML =
+      '<a id="inner" href="https://github.com/a/b/pull/2">inner</a>';
+  });
+  await page.hover("#late");
+  await expect(page.locator(CARD)).toContainText("#1");
+  await page.hover("#inner");
+  await expect(page.locator(CARD)).toContainText("#2");
+});
+
+test("the link still works when GitHub refuses", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(err));
+  const requests = await openPage(page, LINKS + DROP_IN, { github: { status: 403, json: {} } });
+  await page.hover("#issue");
+  await settle(page);
+  await page.hover("#pr");
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+  // GitHub said to wait, so the second link isn't looked up.
+  expect(requests).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test("it works with a strict content security policy", async ({ page }) => {
+  const policy = "default-src 'none'; script-src 'self'; connect-src https://api.github.com";
+  const body = `<br><br><a id="issue" href="https://github.com/a/b/issues/1">#1</a>${DROP_IN}`;
+  await openPage(page, body, { headers: { "content-security-policy": policy } });
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toBeVisible();
+  await expect(page.locator(CARD).locator(".card")).toHaveCSS("border-top-left-radius", "8px");
+});
+
+test("the site's styles don't change the card, but its properties do", async ({ page }) => {
+  await openPage(
+    page,
+    `<style>
+      * { margin: 40px; padding: 0; border: 0; color: red; max-width: 50px; position: static }
+      div, span, code { display: none !important }
+      :root { --issue-hovercard-bg: rgb(1, 2, 3) }
+    </style>${LINKS}${DROP_IN}`,
+  );
+  await page.hover("#issue");
+  const card = page.locator(CARD);
+  await expect(card.locator(".title")).toBeVisible();
+  await expect(card.locator(".title")).not.toHaveCSS("color", "rgb(255, 0, 0)");
+  await expect(card.locator(".card")).toHaveCSS("background-color", "rgb(1, 2, 3)");
+  await expect(card.locator(".card")).toHaveCSS("padding-left", "14px");
+  const link = await page.locator("#issue").boundingBox();
+  const box = await card.boundingBox();
+  expect(box.width).toBeGreaterThan(150);
+  // A card is above its link, or below if there's no room.
+  const gap = box.y < link.y ? link.y - (box.y + box.height) : box.y - (link.y + link.height);
+  expect(Math.abs(gap - 6)).toBeLessThan(1);
+});
+
+for (const [name, style, colorScheme, theme] of [
+  ["a light page on a dark system", "", "dark", "light"],
+  ["a dark page on a light system", "body { background: #0d1117 }", "light", "dark"],
+  [
+    "a dark box on a light page",
+    "body { background: #fff } p { background: #111 }",
+    "light",
+    "dark",
+  ],
+  ["a page that follows the system", ":root { color-scheme: light dark }", "dark", "dark"],
+]) {
+  test(`the card matches ${name}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await openPage(page, `<style>${style}</style>${LINKS}${DROP_IN}`);
+    await page.hover("#issue");
+    await expect(page.locator(CARD)).toHaveAttribute("data-theme", theme);
+  });
+}
+
+test("the card stays by its link, in the window", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 500 });
+  await openPage(
+    page,
+    `<div style="height: 900px"></div>
+     <a id="issue" style="float: right" href="https://github.com/a/b/issues/1">#1</a>
+     <div style="height: 900px; clear: both"></div>${DROP_IN}`,
+  );
+  await page.evaluate(() => scrollTo(0, 700));
+  await page.hover("#issue");
+  const card = page.locator(CARD);
+  await expect(card).toBeVisible();
+  const box = await card.boundingBox();
+  const link = await page.locator("#issue").boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.x + box.width).toBeLessThanOrEqual(360 - 7);
+  expect(Math.abs(link.y - 6 - (box.y + box.height))).toBeLessThan(1);
+});
+
+test("a data file is used before GitHub, and GitHub only if it's listed", async ({ page }) => {
+  const card = { type: "issue", state: "closed", title: "From the file", author: "carol" };
+  const files = {
+    "/cards.json": {
+      version: 1,
+      checkedAt: "2026-01-05T00:00:00Z",
+      cards: { "a/b#1": { ...card, date: "2026-01-04T12:00:00Z" } },
+    },
+  };
+  const requests = await openPage(page, LINKS + core('{ sources: ["/cards.json", "github"] }'), {
+    files,
+  });
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toContainText("From the file");
+  await page.hover("#pr");
+  await expect(page.locator(CARD)).toContainText("Add a thing");
+  expect(requests).toEqual(["/cards.json", "/repos/a/b/pulls/2"]);
+
+  await page.unrouteAll();
+  const only = await openPage(page, LINKS + core('{ sources: ["/cards.json"] }'), { files });
+  await page.hover("#pr");
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+  expect(only).toEqual(["/cards.json"]);
+});
+
+test("the cache keeps cards between pages", async ({ page }) => {
+  const body = LINKS + core('{ cache: { ttl: "1h" } }');
+  const requests = await openPage(page, body);
+  for (const _visit of [1, 2]) {
+    await page.hover("#issue");
+    await expect(page.locator(CARD)).toBeVisible();
+    await page.reload();
+    await page.mouse.move(5, 5);
+  }
+  expect(requests).toEqual(["/repos/a/b/issues/1"]);
+});
+
+test("by default, nothing is kept between pages", async ({ page }) => {
+  const requests = await openPage(page, LINKS + DROP_IN);
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  await page.reload();
+  await page.mouse.move(5, 5);
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toBeVisible();
+  expect(requests).toHaveLength(2);
+});
+
+test("destroy stops the cards", async ({ page }) => {
+  await openPage(
+    page,
+    `${LINKS}<script type="module">
+      import { init } from "/src/core.js"; window.cards = init();
+    </script>`,
+  );
+  await page.hover("#issue");
+  await expect(page.locator(CARD)).toBeVisible();
+  await page.evaluate(() => window.cards.destroy());
+  await expect(page.locator(CARD)).toHaveCount(0);
+  await page.hover("#pr");
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+});

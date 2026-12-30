@@ -1,0 +1,67 @@
+{
+  "name": "issue-hovercard",
+  "version": "0.0.0",
+  "description": "Hover over a link to a GitHub issue or pull request to see its title and status. One script tag, no dependencies.",
+  "keywords": [
+    "github",
+    "hovercard",
+    "issue",
+    "pull-request",
+    "link-preview",
+    "tooltip",
+    "docs"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neilotoole/issue-hovercard.git"
+  },
+  "homepage": "https://github.com/neilotoole/issue-hovercard#readme",
+  "bugs": "https://github.com/neilotoole/issue-hovercard/issues",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./core": {
+      "types": "./dist/types/core.d.ts",
+      "default": "./src/core.js"
+    }
+  },
+  "types": "./dist/types/index.d.ts",
+  "jsdelivr": "./dist/issue-hovercard.js",
+  "unpkg": "./dist/issue-hovercard.js",
+  "bin": {
+    "issue-hovercard": "bin/issue-hovercard.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "src"
+  ],
+  "sideEffects": [
+    "./src/index.js",
+    "./dist/issue-hovercard.js"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build:js && npm run build:types",
+    "build:js": "esbuild src/index.js --bundle --minify --format=esm --target=es2022 --outfile=dist/issue-hovercard.js",
+    "build:types": "tsc --noEmit false --emitDeclarationOnly --outDir dist/types",
+    "check": "biome check . && tsc",
+    "fmt": "biome check --write .",
+    "prepack": "npm run build",
+    "test": "node --test test/*.test.js",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

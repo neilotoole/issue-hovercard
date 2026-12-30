@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, afterEach, before, mock, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { isCard } from "../src/card.js";
+import { buildQuery, collect, collectRefs, toCards } from "../src/collect.js";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+let dir;
+before(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue-hovercard-"));
+  const write = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  };
+  write(
+    "docs/a.md",
+    "See [#2](https://github.com/Neil/sq/pull/2), https://github.com/neil/sq/issues/2,\n" +
+      "https://github.com/neil/sq/issues/3.\n" +
+      "And <https://github.com/golang/go/issues/1#issuecomment-5>, https://github.com/neil/sq.",
+  );
+  write("docs/sub/b.html", '<a href="https://github.com/neil/sq/issues/10">');
+  write("docs/node_modules/c.md", "https://github.com/neil/sq/issues/11");
+  write("docs/d.png", "https://github.com/neil/sq/issues/12");
+  write(
+    "many.md",
+    Array.from({ length: 250 }, (_, i) => `https://github.com/a/b/issues/${i + 1}`).join("\n"),
+  );
+  write("none.md", "nothing");
+});
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => mock.restoreAll());
+
+const issue = {
+  __typename: "Issue",
+  title: "t",
+  state: "OPEN",
+  author: { login: "alice" },
+  createdAt: "2026-01-01T00:00:00Z",
+  closedAt: "2026-01-02T00:00:00Z",
+};
+const pr = { ...issue, __typename: "PullRequest", isDraft: false, additions: 1, deletions: 2 };
+const refs = [{ key: "a/b#1" }];
+const one = (item, visibility = "PUBLIC", options = {}) =>
+  toCards(refs, { data: { r0: { visibility, item } } }, options)["a/b#1"];
+
+test("collectRefs finds each item once, in order", () => {
+  assert.deepEqual(
+    collectRefs([path.join(dir, "docs")]).map(({ key }) => key),
+    ["golang/go#1", "neil/sq#2", "neil/sq#3", "neil/sq#10"],
+  );
+  assert.equal(collectRefs([path.join(dir, "docs/sub/b.html")]).length, 1);
+});
+
+test("buildQuery asks for every item", () => {
+  const query = buildQuery(collectRefs([path.join(dir, "docs")]));
+  assert.match(query, /r0: repository\(owner: "golang", name: "go"\)/);
+  assert.match(query, /issueOrPullRequest\(number: 10\)/);
+});
+
+test("toCards maps each state to a state and a date", () => {
+  const got = [
+    one(issue),
+    one({ ...issue, state: "CLOSED", stateReason: "COMPLETED" }),
+    one({ ...issue, state: "CLOSED", stateReason: "NOT_PLANNED" }),
+    one({ ...issue, state: "CLOSED", stateReason: "DUPLICATE" }),
+    one(pr),
+    one({ ...pr, isDraft: true }),
+    one({ ...pr, state: "CLOSED" }),
+    one({ ...pr, state: "MERGED", mergedAt: "2026-01-03T00:00:00Z" }),
+  ];
+  assert.deepEqual(
+    got.map(({ type, state, date }) => `${type} ${state} ${date.slice(0, 10)}`),
+    [
+      "issue open 2026-01-01",
+      "issue closed 2026-01-02",
+      "issue not_planned 2026-01-02",
+      "issue duplicate 2026-01-02",
+      "pr open 2026-01-01",
+      "pr draft 2026-01-01",
+      "pr closed 2026-01-02",
+      "pr merged 2026-01-03",
+    ],
+  );
+  assert.ok(got.every(isCard));
+  assert.equal(one({ ...issue, author: null }).author, "ghost");
+});
+
+test("toCards leaves out private items unless asked", () => {
+  for (const visibility of ["PRIVATE", "INTERNAL", undefined]) {
+    assert.equal(one(issue, visibility ?? null), null);
+    assert.equal(one(issue, visibility ?? null, { includePrivate: true }).title, "t");
+  }
+});
+
+test("toCards allows a missing item, but no other error", () => {
+  const missing = { type: "NOT_FOUND", path: ["r0"], message: "gone" };
+  assert.deepEqual(toCards(refs, { data: { r0: null }, errors: [missing] }), { "a/b#1": null });
+  const limited = { type: "RATE_LIMITED", message: "slow down" };
+  assert.throws(() => toCards(refs, { data: { r0: null }, errors: [limited] }), /slow down/);
+  assert.throws(() => toCards(refs, { message: "Bad credentials" }), /Bad credentials/);
+});
+
+test("collect asks in batches", async () => {
+  const fetched = mock.method(globalThis, "fetch", async (_url, { body }) => {
+    const count = JSON.parse(body).query.match(/issueOrPullRequest\(/g).length;
+    const data = Array.from({ length: count }, (_, i) => [
+      `r${i}`,
+      { visibility: "PUBLIC", item: issue },
+    ]);
+    return Response.json({ data: Object.fromEntries(data) });
+  });
+  const { cards } = await collect([path.join(dir, "many.md")], { token: "x" });
+  assert.equal(fetched.mock.callCount(), 3);
+  assert.equal(Object.values(cards).filter(Boolean).length, 250);
+});
+
+test("collect fails when there's nothing to show", async () => {
+  mock.method(globalThis, "fetch", async () => Response.json({ data: { r0: null } }));
+  await assert.rejects(collect([path.join(dir, "none.md")], { token: "x" }), /no links/);
+  await assert.rejects(collect([path.join(dir, "docs/sub")], { token: "x" }), /available/);
+});
+
+test("the command checks its arguments", () => {
+  const run = (args, env = {}) =>
+    spawnSync(process.execPath, [path.join(root, "bin/issue-hovercard.js"), ...args], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, ...env },
+    });
+  assert.match(run(["--help"]).stdout, /^Usage/);
+  assert.match(run(["docs"]).stderr, /--out/);
+  const noToken = run(["--out", path.join(dir, "x.json"), dir]);
+  assert.match(noToken.stderr, /GITHUB_TOKEN/);
+  assert.equal(noToken.status, 1);
+});
+
+test("publish.sh replaces only a branch that it made", () => {
+  const git = (...args) => execFileSync("git", args, { cwd: work, encoding: "utf8" }).trim();
+  const remote = path.join(dir, "remote.git");
+  const work = path.join(dir, "work");
+  fs.mkdirSync(work);
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  git("init", "-q", "-b", "main");
+  git("remote", "add", "origin", remote);
+  fs.writeFileSync(path.join(work, "README.md"), "hi");
+  git("add", ".");
+  git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "first");
+  git("push", "-q", "origin", "main");
+  const main = git("rev-parse", "HEAD");
+
+  const publish = (branch, text) => {
+    fs.writeFileSync(path.join(dir, "data.json"), text);
+    const script = path.join(root, "action/publish.sh");
+    return spawnSync("bash", [script, path.join(dir, "data.json"), branch], {
+      cwd: work,
+      encoding: "utf8",
+    });
+  };
+  for (const text of ["one", "two"]) {
+    const { status, stderr } = publish("issue-cards", text);
+    assert.equal(status, 0, stderr);
+    git("fetch", "-q", "--force", "origin", "issue-cards:got");
+    assert.equal(git("show", "got:issue-cards.json"), text);
+    assert.equal(git("rev-list", "--count", "got"), "1");
+  }
+  assert.match(publish("main", "three").stderr, /wasn't replaced/);
+  assert.equal(git("ls-remote", "origin", "refs/heads/main").split("\t")[0], main);
+  assert.equal(git("status", "--porcelain"), "");
+});

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>issue-hovercard demo</title>
+    <style>
+      body {
+        max-width: 42rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+        color: #1f2328;
+        background: #fff;
+        font: 1rem/1.6 system-ui, sans-serif;
+      }
+      a { color: #0969da; }
+      body.dark { color: #f0f6fc; background: #0d1117; }
+      body.dark a { color: #4493f8; }
+    </style>
+  </head>
+  <body>
+    <h1>issue-hovercard</h1>
+    <p>Point at a link, or press Tab to reach it. These cards come straight from GitHub.</p>
+    <ul>
+      <li>An open issue: <a href="https://github.com/jupyter-book/test-repo/issues/1">#1</a></li>
+      <li>A closed issue: <a href="https://github.com/jupyter-book/test-repo/issues/2">#2</a></li>
+      <li>Closed as not planned: <a href="https://github.com/jupyter-book/test-repo/issues/3">#3</a></li>
+      <li>An open PR: <a href="https://github.com/jupyter-book/test-repo/pull/4">#4</a></li>
+      <li>A merged PR: <a href="https://github.com/jupyter-book/test-repo/pull/5">#5</a></li>
+      <li>A closed PR: <a href="https://github.com/jupyter-book/test-repo/pull/6">#6</a></li>
+      <li>Not an issue, so no card: <a href="https://github.com/jupyter-book/test-repo">test-repo</a></li>
+    </ul>
+    <button type="button" onclick="document.body.classList.toggle('dark')">Switch theme</button>
+    <script type="module" src="../src/index.js"></script>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+name: Issue hovercard data
+description: Look up the GitHub issues and PRs that your site links to, for issue-hovercard to show.
+author: neilotoole
+branding:
+  icon: message-square
+  color: purple
+
+inputs:
+  paths:
+    description: The files and directories to search for links, one per line.
+    required: true
+  branch:
+    description: >-
+      Publish the data as issue-cards.json on this branch, replacing the branch's
+      last commit. Use a branch only for this. If it's empty, nothing is published.
+    default: ""
+  include-private:
+    description: >-
+      Set to "true" to include items in repos that aren't public. Anyone who can
+      read the file can then read their titles.
+    default: "false"
+  token:
+    description: The token to look up items with.
+    default: ${{ github.token }}
+
+outputs:
+  file:
+    description: The path of the JSON file.
+    value: ${{ steps.collect.outputs.file }}
+
+runs:
+  using: composite
+  steps:
+    - id: collect
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_INCLUDE_PRIVATE: ${{ inputs.include-private }}
+      run: '"${GITHUB_ACTION_PATH}/action/collect.sh"'
+    - if: inputs.branch != ''
+      shell: bash
+      env:
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_FILE: ${{ steps.collect.outputs.file }}
+      run: '"${GITHUB_ACTION_PATH}/action/publish.sh" "${INPUT_FILE}" "${INPUT_BRANCH}"'

@@ -201,13 +201,22 @@ export function init(options = {}) {
     });
   }
 
-  on("pointerover", (event) => {
+  /** @param {PointerEvent} event */
+  function onPointer(event) {
     const link = linkOf(event);
     // A tap follows the link.
     if (link && event.pointerType !== "touch") {
       openSoon(link, event.clientX, event.clientY);
     }
     closeSoon();
+  }
+  on("pointerover", onPointer);
+  // The pointer may have reached a link before this script loaded.
+  document.addEventListener("pointermove", onPointer, {
+    capture: true,
+    once: true,
+    passive: true,
+    signal: listeners.signal,
   });
   // The pointer can also leave the window.
   on("pointerout", closeSoon);

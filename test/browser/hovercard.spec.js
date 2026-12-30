@@ -115,6 +115,15 @@ test("a link that the pointer only passes over isn't looked up", async ({ page }
   await expect(page.locator(CARD)).toHaveCount(0);
 });
 
+test("a link that the pointer reached before the script loaded has a card", async ({ page }) => {
+  await openPage(page, LINKS);
+  await page.hover("#issue");
+  await page.addScriptTag({ type: "module", url: "/dist/issue-hovercard.js" });
+  const { x, y } = await page.locator("#issue").boundingBox();
+  await page.mouse.move(x + 3, y + 5);
+  await expect(page.locator(CARD)).toBeVisible();
+});
+
 test("only one card is open at a time", async ({ page }) => {
   await openPage(page, LINKS + DROP_IN + DROP_IN.replace(".js", ".js?copy"));
   await page.hover("#issue");

@@ -42,7 +42,8 @@ function icon(name) {
 export function render(ref, { card, checkedAt }, dark) {
   const info = cardText(card, checkedAt);
 
-  const meta = element("div", "meta", card.author, " · ", info.date);
+  const facts = [card.author, info.date].filter((fact) => fact != null);
+  const meta = element("div", "meta", ...(facts.length > 0 ? [facts.join(" · ")] : []));
   if (info.additions && info.deletions) {
     meta.append(
       " · ",
@@ -71,7 +72,7 @@ export function render(ref, { card, checkedAt }, dark) {
     element(
       "div",
       "header",
-      element("span", "ref", `${ref.owner}/${ref.repo} #${ref.number}`),
+      element("span", "ref", ref.label),
       element("span", `state ${card.state}`, icon(info.icon), info.label),
     ),
     element(
@@ -79,7 +80,7 @@ export function render(ref, { card, checkedAt }, dark) {
       "title",
       ...titleParts(card.title).map(({ text, code }) => (code ? element("code", "", text) : text)),
     ),
-    meta,
+    ...(meta.hasChildNodes() ? [meta] : []),
   );
   if (info.note) {
     body.append(element("div", "note", info.note));

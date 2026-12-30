@@ -1,4 +1,6 @@
 {
-  "files": { "includes": ["**", "!dist", "!package-lock.json"] },
+  "files": {
+    "includes": ["**", "!dist", "!test-results", "!playwright-report", "!package-lock.json"]
+  },
   "formatter": { "indentStyle": "space", "lineWidth": 100 }
 }

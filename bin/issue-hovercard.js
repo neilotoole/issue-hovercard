@@ -5,17 +5,22 @@ import fs from "node:fs";
 import { parseArgs } from "node:util";
 import { collect } from "../src/collect.js";
 
-const USAGE = `Usage: issue-hovercard --out FILE [--include-private] PATH...
+const USAGE = `Usage: issue-hovercard --out FILE [OPTION]... PATH...
 
-Look up the GitHub issues and PRs that the files in each PATH link to, and write
-their cards to FILE, for the issue-hovercard script to use as a source.
+Look up the issues and PRs that the files in each PATH link to, and write their
+cards to FILE, for the issue-hovercard script to use as a source. This finds
+links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
 
   --out FILE          The JSON file to write.
-  --include-private   Include items in repos that aren't public. Anyone who can
-                      read FILE can then read their titles.
+  --gitea-host HOST   A host that runs Gitea or Forgejo, such as git.example.com.
+                      Codeberg and gitea.com are already known. Can be repeated.
+  --include-private   Include items in GitHub repos that aren't public. Anyone who
+                      can read FILE can then read their titles.
   --help              Show this help.
 
-Set GITHUB_TOKEN to a GitHub token. On any error, FILE isn't changed.
+If there are links to GitHub, set GITHUB_TOKEN to a GitHub token. Other trackers
+are asked without signing in, so only their public items have cards. On any
+error, FILE isn't changed.
 `;
 
 async function main() {
@@ -23,6 +28,7 @@ async function main() {
     allowPositionals: true,
     options: {
       out: { type: "string" },
+      "gitea-host": { type: "string", multiple: true },
       "include-private": { type: "boolean" },
       help: { type: "boolean" },
     },
@@ -35,17 +41,19 @@ async function main() {
   if (!values.out || positionals.length === 0) {
     throw new Error("--out and at least one path are required; see --help");
   }
-  if (!token) {
-    throw new Error("GITHUB_TOKEN isn't set");
-  }
-  const data = await collect(positionals, { token, includePrivate: values["include-private"] });
+  const { data, refs } = await collect(positionals, {
+    token,
+    includePrivate: values["include-private"],
+    giteaHosts: values["gitea-host"],
+  });
   fs.writeFileSync(values.out, `${JSON.stringify(data, null, 1)}\n`);
-  const cards = Object.entries(data.cards);
-  for (const [key] of cards.filter(([, card]) => !card)) {
-    console.warn(`issue-hovercard: no card for ${key}: it isn't available, or isn't public`);
+  for (const { key, host } of refs.filter((ref) => !data.cards[ref.key])) {
+    const why =
+      data.cards[key] === null ? "it isn't available, or isn't public" : `no answer from ${host}`;
+    console.warn(`issue-hovercard: no card for ${key}: ${why}`);
   }
-  const count = cards.filter(([, card]) => card).length;
-  console.log(`issue-hovercard: wrote ${count} cards for ${cards.length} items to ${values.out}`);
+  const count = Object.values(data.cards).filter(Boolean).length;
+  console.log(`issue-hovercard: wrote ${count} cards for ${refs.length} items to ${values.out}`);
 }
 
 main().catch((err) => {

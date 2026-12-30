@@ -2,14 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 import { cached, parseTTL } from "../src/cache.js";
 import { parseRef } from "../src/ref.js";
-import {
-  chain,
-  fileSource,
-  fromRest,
-  functionSource,
-  githubSource,
-  remember,
-} from "../src/sources.js";
+import { chain, fileSource, functionSource, liveSource, remember } from "../src/sources.js";
 
 const ref = (n = 1, kind = "issues") => parseRef(`https://github.com/a/b/${kind}/${n}`);
 const card = {
@@ -37,39 +30,9 @@ function mockFetch(...responses) {
   });
 }
 
-test("fromRest maps each state to a state and a date", () => {
-  const merged_at = "2026-01-03T00:00:00Z";
-  const got = [
-    {},
-    { state: "closed", state_reason: "completed" },
-    { state: "closed", state_reason: "not_planned" },
-    { state: "closed", state_reason: "duplicate" },
-    { head: {}, draft: false },
-    { head: {}, draft: true },
-    { head: {}, state: "closed", merged_at: null },
-    { head: {}, state: "closed", merged_at },
-    { pull_request: { merged_at }, state: "closed" },
-  ].map((over) => {
-    const { type, state, date } = fromRest({ ...rest, ...over });
-    return `${type} ${state} ${date.slice(0, 10)}`;
-  });
-  assert.deepEqual(got, [
-    "issue open 2026-01-01",
-    "issue closed 2026-01-02",
-    "issue not_planned 2026-01-02",
-    "issue duplicate 2026-01-02",
-    "pr open 2026-01-01",
-    "pr draft 2026-01-01",
-    "pr closed 2026-01-02",
-    "pr merged 2026-01-03",
-    "pr merged 2026-01-03",
-  ]);
-  assert.equal(fromRest({ ...rest, user: null }).author, "ghost");
-});
-
-test("githubSource uses the pulls API for PRs, and sends no credentials", async () => {
+test("liveSource uses the pulls API for PRs, and sends no credentials", async () => {
   const fetched = mockFetch({});
-  const source = githubSource();
+  const source = liveSource();
   await source(ref(1));
   await source(ref(2, "pull"));
   assert.deepEqual(
@@ -79,16 +42,16 @@ test("githubSource uses the pulls API for PRs, and sends no credentials", async 
   assert.equal(fetched.mock.calls[0].arguments[1].credentials, "omit");
 });
 
-test("githubSource says that a missing item isn't available", async () => {
+test("liveSource says that a missing item isn't available", async () => {
   mockFetch({ status: 404 });
-  assert.equal(await githubSource()(ref()), null);
+  assert.equal(await liveSource()(ref()), null);
 });
 
-test("githubSource stops asking until the limit resets", async (t) => {
+test("liveSource stops asking until the limit resets", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const limited = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1060" };
   const fetched = mockFetch({ headers: limited }, { status: 403, headers: limited }, {});
-  const source = githubSource();
+  const source = liveSource();
   // The last request that's allowed still has a card.
   assert.equal((await source(ref(1))).card.title, "t");
   assert.equal(await source(ref(2)), undefined);
@@ -98,16 +61,39 @@ test("githubSource stops asking until the limit resets", async (t) => {
   assert.equal(fetched.mock.callCount(), 2);
 });
 
-test("githubSource waits as long as GitHub asks", async (t) => {
+test("liveSource waits as long as GitHub asks", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 0 });
   const fetched = mockFetch({ status: 429, headers: { "retry-after": "90" } }, {});
-  const source = githubSource();
+  const source = liveSource();
   await source(ref());
   t.mock.timers.setTime(89_000);
   await source(ref());
   assert.equal(fetched.mock.callCount(), 1);
   t.mock.timers.setTime(90_000);
   assert.ok(await source(ref()));
+});
+
+test("liveSource blocks only the host that has a limit", async () => {
+  const fetched = mockFetch({ status: 429 }, {});
+  const source = liveSource();
+  assert.equal(await source(ref()), undefined);
+  assert.ok(await source(parseRef("https://codeberg.org/a/b/issues/1")));
+  assert.equal(await source(ref()), undefined);
+  assert.equal(fetched.mock.callCount(), 2);
+});
+
+test("liveSource takes a refusal by GitLab as an answer, not a limit", async () => {
+  mockFetch({ status: 403 }, { body: { ...rest, state: "opened" } });
+  const source = liveSource();
+  const gitlab = (id) => parseRef(`https://gitlab.com/a/b/-/issues/${id}`);
+  assert.equal(await source(gitlab(1)), null);
+  assert.equal((await source(gitlab(2))).card.state, "open");
+});
+
+test("liveSource doesn't ask Jira, which would refuse", async () => {
+  const fetched = mockFetch({});
+  assert.equal(await liveSource()(parseRef("https://x.org/browse/ABC-1")), undefined);
+  assert.equal(fetched.mock.callCount(), 0);
 });
 
 test("fileSource loads the file once, and tells missing from unavailable", async () => {

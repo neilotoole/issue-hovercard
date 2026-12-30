@@ -6,6 +6,11 @@ args=()
 if [[ "${INPUT_INCLUDE_PRIVATE}" == "true" ]]; then
   args+=(--include-private)
 fi
+while read -r host; do
+  if [[ -n "${host}" ]]; then
+    args+=(--gitea-host "${host}")
+  fi
+done <<<"${INPUT_GITEA_HOSTS}"
 paths=()
 while IFS= read -r line; do
   if [[ -n "${line// /}" ]]; then

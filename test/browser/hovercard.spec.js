@@ -94,6 +94,54 @@ test("the script tag alone shows a card on hover", async ({ page }) => {
   expect(requests).toHaveLength(1);
 });
 
+test("links to other trackers have cards", async ({ page }) => {
+  const asked = [];
+  await openPage(
+    page,
+    `<p style="margin: 200px">
+      <a id="gitlab" href="https://gitlab.example/g/p/-/merge_requests/3">!3</a>
+      <a id="gitea" href="https://git.example/o/r/issues/4">#4</a>
+      <a id="jira" href="https://jira.example/browse/ABC-5">ABC-5</a>
+    </p>${core('{ giteaHosts: ["git.example"], sources: ["/cards.json", "live"] }')}`,
+    {
+      files: {
+        "/cards.json": {
+          version: 1,
+          cards: {
+            "jira.example/abc-5": {
+              type: "issue",
+              state: "done",
+              label: "Fixed",
+              title: "Jira one",
+            },
+          },
+        },
+      },
+    },
+  );
+  await page.route(/https:\/\/(gitlab|git)\.example\//, (route) => {
+    asked.push(route.request().url());
+    const created_at = "2026-01-02T12:00:00Z";
+    const json = { title: "A thing", state: "opened", target_branch: "main", created_at };
+    const headers = { "access-control-allow-origin": "*" };
+    return route.fulfill({ json, headers });
+  });
+  const card = page.locator(CARD);
+  await page.hover("#gitlab");
+  await expect(card).toContainText("g/p !3");
+  await expect(card).toContainText("opened Jan 2, 2026");
+  await page.hover("#gitea");
+  await expect(card).toContainText("o/r #4");
+  await page.hover("#jira");
+  await expect(card).toContainText("ABC-5");
+  await expect(card.locator(".state")).toHaveText("Fixed");
+  await expect(card.locator(".meta")).toHaveCount(0);
+  expect(asked).toEqual([
+    "https://gitlab.example/api/v4/projects/g%2Fp/merge_requests/3",
+    "https://git.example/api/v1/repos/o/r/issues/4",
+  ]);
+});
+
 test("a title can't add HTML", async ({ page }) => {
   await openPage(page, LINKS + DROP_IN);
   await page.hover("#issue");
@@ -281,7 +329,7 @@ test("a data file is used before GitHub, and GitHub only if it's listed", async 
       cards: { "a/b#1": { ...card, date: "2026-01-04T12:00:00Z" } },
     },
   };
-  const requests = await openPage(page, LINKS + core('{ sources: ["/cards.json", "github"] }'), {
+  const requests = await openPage(page, LINKS + core('{ sources: ["/cards.json", "live"] }'), {
     files,
   });
   await page.hover("#issue");

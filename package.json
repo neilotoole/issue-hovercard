@@ -1,6 +1,6 @@
 {
   "name": "issue-hovercard",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Hover over a link to an issue or pull request to see its title and status. Works with GitHub, GitLab, Gitea, Bitbucket and Jira. One script tag, no dependencies.",
   "keywords": [
     "github",

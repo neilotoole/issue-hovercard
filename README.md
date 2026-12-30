@@ -15,7 +15,7 @@ It works on any website, with one script tag and no dependencies.
 Add this to your page:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/issue-hovercard@1"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/issue-hovercard@0.0.1"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -63,7 +63,7 @@ To set options, use `issue-hovercard/core`, which doesn't start by itself:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/issue-hovercard@1/src/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/issue-hovercard@0.0.1/src/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -156,7 +156,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/issue-hovercard@v1
+      - uses: neilotoole/issue-hovercard@v0.0.1
         with:
           paths: docs
           branch: issue-cards

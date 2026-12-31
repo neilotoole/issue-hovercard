@@ -14,7 +14,7 @@ Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.3"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.4"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -44,7 +44,7 @@ To set options, use `link-hovercard/core`, which doesn't start by itself:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.3/src/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.4/src/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -102,7 +102,8 @@ Only `type`, `state` and `title` are required.
 
 ### Colors
 
-The card uses your page's font. To change its colors, set any of these CSS properties:
+The card uses your page's font, and grows if the reader has set a larger font size in their browser.
+To change its colors, set any of these CSS properties:
 
 ```css
 :root {
@@ -137,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.3
+      - uses: neilotoole/link-hovercard@v0.0.4
         with:
           paths: docs
           branch: link-cards
@@ -186,7 +187,7 @@ Write the file to your site's directory of static files, before the step that bu
 cards are then as old as the last build.
 
 ```yaml
-- uses: neilotoole/link-hovercard@v0.0.3
+- uses: neilotoole/link-hovercard@v0.0.4
   with:
     paths: docs
     out: public/link-cards.json
@@ -206,7 +207,7 @@ Upload the `file` output in a later step. For S3, after a step that
 
 ```yaml
 - id: cards
-  uses: neilotoole/link-hovercard@v0.0.3
+  uses: neilotoole/link-hovercard@v0.0.4
   with:
     paths: docs
 - run: aws s3 cp "$FILE" s3://my-bucket/link-cards.json --cache-control max-age=300

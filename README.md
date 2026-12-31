@@ -3,7 +3,7 @@
 A small JavaScript widget for web pages. When a reader points at a link to an issue or pull request, a
 card shows its title, status and author, so they don't have to leave the page.
 
-![A card for a merged GitHub pull request, in light and dark](https://raw.githubusercontent.com/neilotoole/link-hovercard/master/demo/card.png)
+![A web page in a browser, in light and dark. The pointer is on a link to a pull request, and a card shows that it was merged.](https://raw.githubusercontent.com/neilotoole/link-hovercard/master/demo/card.png)
 
 To use it on your site, just add one script tag. There are no dependencies, and there's nothing to
 build. It works with GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.

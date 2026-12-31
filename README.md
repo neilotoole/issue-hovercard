@@ -5,8 +5,9 @@ card shows its title, status and author, so they don't have to leave the page.
 
 ![A card for a merged GitHub pull request, in light and dark](https://raw.githubusercontent.com/neilotoole/link-hovercard/master/demo/card.png)
 
-Add one script tag to your site, with no dependencies and nothing to build. Works with GitHub, GitLab,
-Gitea, Forgejo, Bitbucket and Jira. **[Try the demo](https://neilotoole.github.io/link-hovercard/demo/)**
+To use it on your site, just add one script tag. There are no dependencies, and there's nothing to
+build. It works with GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
+**[Try the demo](https://neilotoole.github.io/link-hovercard/demo/)**
 
 This widget was originally created for [sq.io](https://sq.io), the website of the
 [`sq`](https://github.com/neilotoole/sq) command-line data tool.
@@ -44,7 +45,8 @@ If any of that is a problem, use the options below.
 
 ## Options
 
-To set options, use `link-hovercard/core`, which doesn't start by itself:
+The script tag in [Get started](#get-started) starts the widget with its default options. To set your
+own, use this instead, which calls `init` with the options that you want:
 
 ```html
 <script type="module">
@@ -54,7 +56,15 @@ To set options, use `link-hovercard/core`, which doesn't start by itself:
 </script>
 ```
 
-With a bundler, run `npm install link-hovercard`, then `import { init } from "link-hovercard/core"`.
+If your site uses a bundler, run `npm install link-hovercard`, and call `init` from your own code:
+
+```js
+import { init } from "link-hovercard/core";
+
+init({ cache: { ttl: "1h" } });
+```
+
+These are the options:
 
 | Option       | Default    | Description                                                                                                                                |
 | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |

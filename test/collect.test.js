@@ -12,7 +12,7 @@ import { parseRef } from "../src/ref.js";
 const root = fileURLToPath(new URL("..", import.meta.url));
 let dir;
 before(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue-hovercard-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "link-hovercard-"));
   const write = (name, text) => {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), text);
@@ -125,7 +125,7 @@ test("collect asks in batches", async () => {
   assert.equal(Object.values(data.cards).filter(Boolean).length, 250);
 });
 
-test("collect asks other trackers, but doesn't send them the token", async () => {
+test("collect asks other services, but doesn't send them the token", async () => {
   const fields = {
     summary: "t",
     status: { name: "Open" },
@@ -186,7 +186,7 @@ test("collect fails when there's nothing to show", async () => {
 
 test("the command checks its arguments", () => {
   const run = (args, env = {}) =>
-    spawnSync(process.execPath, [path.join(root, "bin/issue-hovercard.js"), ...args], {
+    spawnSync(process.execPath, [path.join(root, "bin/link-hovercard.js"), ...args], {
       encoding: "utf8",
       env: { PATH: process.env.PATH, ...env },
     });
@@ -220,10 +220,10 @@ test("publish.sh replaces only a branch that it made", () => {
     });
   };
   for (const text of ["one", "two"]) {
-    const { status, stderr } = publish("issue-cards", text);
+    const { status, stderr } = publish("link-cards", text);
     assert.equal(status, 0, stderr);
-    git("fetch", "-q", "--force", "origin", "issue-cards:got");
-    assert.equal(git("show", "got:issue-cards.json"), text);
+    git("fetch", "-q", "--force", "origin", "link-cards:got");
+    assert.equal(git("show", "got:link-cards.json"), text);
     assert.equal(git("rev-list", "--count", "got"), "1");
   }
   assert.match(publish("main", "three").stderr, /wasn't replaced/);

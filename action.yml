@@ -1,5 +1,5 @@
-name: Issue hovercard data
-description: Look up the issues and PRs that your site links to, for issue-hovercard to show.
+name: Link hovercard data
+description: Look up the issues and PRs that your site links to, for link-hovercard to show.
 author: neilotoole
 branding:
   icon: message-square
@@ -11,7 +11,7 @@ inputs:
     required: true
   branch:
     description: >-
-      Publish the data as issue-cards.json on this branch, replacing the branch's
+      Publish the data as link-cards.json on this branch, replacing the branch's
       last commit. Use a branch only for this. If it's empty, nothing is published.
     default: ""
   gitea-hosts:
@@ -25,7 +25,7 @@ inputs:
       read the file can then read their titles.
     default: "false"
   token:
-    description: The token to look up items on GitHub with. It isn't sent to other trackers.
+    description: The token to look up items on GitHub with. It isn't sent to other services.
     default: ${{ github.token }}
 
 outputs:

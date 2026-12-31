@@ -54,7 +54,7 @@ export function render(ref, { card, checkedAt }, dark) {
   }
 
   // An element name that no site's styles are likely to match.
-  const host = document.createElement("issue-hovercard");
+  const host = document.createElement("link-hovercard");
   host.popover = "manual";
   host.role = "tooltip";
   host.dataset.theme = dark ? "dark" : "light";

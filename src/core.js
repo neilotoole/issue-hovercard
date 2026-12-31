@@ -13,7 +13,7 @@ import { chain, fileSource, functionSource, liveSource, remember } from "./sourc
 /**
  * @typedef {object} Options
  * @property {("live" | string | ((ref: Ref) => Card | null | undefined | Promise<Card | null | undefined>))[]} [sources]
- *   Where to look up cards, in order: "live" to ask the item's own tracker,
+ *   Where to look up cards, in order: "live" to ask the item's own service,
  *   the URL of a JSON file, or your own function. The default is ["live"].
  * @property {{ ttl: number | string }} [cache] Keep cards in the reader's
  *   browser for this long: milliseconds, or a string such as "10m" or "1h". By
@@ -33,19 +33,19 @@ const SPACE = { gap: 6, edge: 8 };
 
 // The running instance's destroy function is at this key on window, so that a
 // page with two copies of the script doesn't show two cards.
-const RUNNING = Symbol.for("issue-hovercard");
+const RUNNING = Symbol.for("link-hovercard");
 
 /** @param {Options} options */
 function lookupFor({ sources = ["live"], cache }) {
   if (!Array.isArray(sources) || sources.length === 0) {
-    throw new TypeError("issue-hovercard: sources must be an array with at least one source");
+    throw new TypeError("link-hovercard: sources must be an array with at least one source");
   }
   const all = sources.map((source) => {
     if (typeof source === "function") {
       return functionSource(source);
     }
     if (typeof source !== "string" || !source) {
-      throw new TypeError(`issue-hovercard: invalid source: ${JSON.stringify(source)}`);
+      throw new TypeError(`link-hovercard: invalid source: ${JSON.stringify(source)}`);
     }
     return source === "live" ? liveSource() : fileSource(source);
   });
@@ -76,7 +76,7 @@ function linkOf(event) {
 export function init(options = {}) {
   const { theme = "auto", giteaHosts } = options;
   if (!["auto", "light", "dark"].includes(theme)) {
-    throw new TypeError(`issue-hovercard: invalid theme: ${JSON.stringify(theme)}`);
+    throw new TypeError(`link-hovercard: invalid theme: ${JSON.stringify(theme)}`);
   }
   const lookup = lookupFor(options);
   const global = /** @type {any} */ (window);
@@ -169,7 +169,7 @@ export function init(options = {}) {
   function open(target, found, x = 0, y = 0) {
     const { link, ref } = target;
     const card = render(ref, found, theme === "auto" ? isDarkBehind(link) : theme === "dark");
-    card.id = "issue-hovercard";
+    card.id = "link-hovercard";
     target.card = card;
     document.body.append(card);
     card.showPopover();

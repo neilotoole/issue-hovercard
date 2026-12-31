@@ -5,10 +5,10 @@ import fs from "node:fs";
 import { parseArgs } from "node:util";
 import { collect } from "../src/collect.js";
 
-const USAGE = `Usage: issue-hovercard --out FILE [OPTION]... PATH...
+const USAGE = `Usage: link-hovercard --out FILE [OPTION]... PATH...
 
 Look up the issues and PRs that the files in each PATH link to, and write their
-cards to FILE, for the issue-hovercard script to use as a source. This finds
+cards to FILE, for the link-hovercard script to use as a source. This finds
 links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
 
   --out FILE          The JSON file to write.
@@ -18,7 +18,7 @@ links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
                       can read FILE can then read their titles.
   --help              Show this help.
 
-If there are links to GitHub, set GITHUB_TOKEN to a GitHub token. Other trackers
+If there are links to GitHub, set GITHUB_TOKEN to a GitHub token. Other services
 are asked without signing in, so only their public items have cards. On any
 error, FILE isn't changed.
 `;
@@ -50,13 +50,13 @@ async function main() {
   for (const { key, host } of refs.filter((ref) => !data.cards[ref.key])) {
     const why =
       data.cards[key] === null ? "it isn't available, or isn't public" : `no answer from ${host}`;
-    console.warn(`issue-hovercard: no card for ${key}: ${why}`);
+    console.warn(`link-hovercard: no card for ${key}: ${why}`);
   }
   const count = Object.values(data.cards).filter(Boolean).length;
-  console.log(`issue-hovercard: wrote ${count} cards for ${refs.length} items to ${values.out}`);
+  console.log(`link-hovercard: wrote ${count} cards for ${refs.length} items to ${values.out}`);
 }
 
 main().catch((err) => {
-  console.error(`issue-hovercard: ${err.message}`);
+  console.error(`link-hovercard: ${err.message}`);
   process.exitCode = 1;
 });

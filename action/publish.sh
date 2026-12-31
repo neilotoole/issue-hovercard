@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replace a branch with one commit that holds only issue-cards.json.
+# Replace a branch with one commit that holds only link-cards.json.
 #
 # Usage: publish.sh FILE BRANCH
 #
@@ -9,11 +9,11 @@ set -euo pipefail
 
 file="${1:?Usage: publish.sh FILE BRANCH}"
 branch="${2:?Usage: publish.sh FILE BRANCH}"
-name="issue-cards.json"
+name="link-cards.json"
 ref="refs/heads/${branch}"
 
 git check-ref-format "${ref}" || {
-  echo "issue-hovercard: invalid branch name: ${branch}" >&2
+  echo "link-hovercard: invalid branch name: ${branch}" >&2
   exit 1
 }
 
@@ -23,7 +23,7 @@ old=$(git ls-remote origin "${ref}" | cut -f 1)
 if [[ -n "${old}" ]]; then
   git fetch --quiet --depth=1 origin "${ref}"
   if [[ "$(git ls-tree --name-only "${old}")" != "${name}" ]]; then
-    echo "issue-hovercard: branch ${branch} has files other than ${name}, so it wasn't replaced" >&2
+    echo "link-hovercard: branch ${branch} has files other than ${name}, so it wasn't replaced" >&2
     exit 1
   fi
 fi
@@ -38,4 +38,4 @@ tree=$(printf '100644 blob %s\t%s\n' "${blob}" "${name}" | git mktree)
 commit=$(git commit-tree "${tree}" -m "Update ${name} [skip ci]")
 # Fail if the branch changed since the check above.
 git push --quiet --force-with-lease="${ref}:${old}" origin "${commit}:${ref}"
-echo "issue-hovercard: published ${name} to ${branch}"
+echo "link-hovercard: published ${name} to ${branch}"

@@ -4,7 +4,7 @@ import { parseRef } from "../src/ref.js";
 
 test("parseRef reads GitHub links", () => {
   assert.deepEqual(parseRef("https://github.com/Golang/go/issues/1#issuecomment-5"), {
-    tracker: "github",
+    service: "github",
     host: "github.com",
     project: "Golang/go",
     id: "1",
@@ -16,9 +16,9 @@ test("parseRef reads GitHub links", () => {
   assert.equal(parseRef("https://GITHUB.com/a/b/Pull/3")?.key, "a/b#3");
 });
 
-test("parseRef reads other trackers' links", () => {
+test("parseRef reads other services' links", () => {
   const giteaHosts = ["Git.example.com"];
-  for (const [url, tracker, type, label, key] of [
+  for (const [url, service, type, label, key] of [
     [
       "https://gitlab.com/G/sub/p/-/issues/1",
       "gitlab",
@@ -51,8 +51,8 @@ test("parseRef reads other trackers' links", () => {
   ]) {
     const ref = parseRef(url, { giteaHosts });
     assert.deepEqual(
-      [ref?.tracker, ref?.type, ref?.label, ref?.key],
-      [tracker, type, label, key],
+      [ref?.service, ref?.type, ref?.label, ref?.key],
+      [service, type, label, key],
       url,
     );
   }

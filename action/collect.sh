@@ -18,7 +18,7 @@ while IFS= read -r line; do
   fi
 done <<<"${INPUT_PATHS}"
 
-file="${RUNNER_TEMP}/issue-cards.json"
-node "${GITHUB_ACTION_PATH}/bin/issue-hovercard.js" --out "${file}" ${args[@]+"${args[@]}"} \
+file="${RUNNER_TEMP}/link-cards.json"
+node "${GITHUB_ACTION_PATH}/bin/link-hovercard.js" --out "${file}" ${args[@]+"${args[@]}"} \
   -- ${paths[@]+"${paths[@]}"}
 echo "file=${file}" >>"${GITHUB_OUTPUT}"

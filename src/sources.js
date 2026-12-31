@@ -3,7 +3,7 @@
 // can't say. After undefined, the next source gets a turn.
 
 import { isCard } from "./card.js";
-import { ask, readCard, TRACKERS } from "./trackers.js";
+import { ask, readCard, SERVICES } from "./services.js";
 
 /** @typedef {import("./card.js").Card} Card */
 /** @typedef {import("./ref.js").Ref} Ref */
@@ -19,16 +19,16 @@ const TIMEOUT_MS = 8000;
 const FILE_VERSION = 1;
 
 /**
- * When to ask a tracker again after a response, in epoch milliseconds, or 0 for now.
+ * When to ask a service again after a response, in epoch milliseconds, or 0 for now.
  * @param {Ref} ref
  * @param {Response} res
  * @param {number} now
  */
-function retryAt({ tracker }, res, now) {
+function retryAt({ service }, res, now) {
   if (res.headers.get("x-ratelimit-remaining") === "0") {
     return Number(res.headers.get("x-ratelimit-reset")) * 1000 || now + 60_000;
   }
-  if (res.status === 429 || (res.status === 403 && tracker === "github")) {
+  if (res.status === 429 || (res.status === 403 && service === "github")) {
     // GitHub's advice is to wait at least a minute if it doesn't say how long.
     return now + (Number(res.headers.get("retry-after")) || 60) * 1000;
   }
@@ -36,7 +36,7 @@ function retryAt({ tracker }, res, now) {
 }
 
 /**
- * Ask each item's own tracker, without signing in.
+ * Ask each item's own service, without signing in.
  * @returns {Source}
  */
 export function liveSource() {
@@ -46,8 +46,8 @@ export function liveSource() {
    */
   const blockedUntil = new Map();
   return async (ref) => {
-    const { tracker, host } = ref;
-    if (TRACKERS[tracker].serverOnly || Date.now() < (blockedUntil.get(host) ?? 0)) {
+    const { service, host } = ref;
+    if (SERVICES[service].serverOnly || Date.now() < (blockedUntil.get(host) ?? 0)) {
       return undefined;
     }
     const res = await ask(ref);

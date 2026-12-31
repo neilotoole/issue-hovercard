@@ -1,12 +1,12 @@
 // Parse links to issues and pull requests. The browser script and the data
 // collector (src/collect.js) share this file.
 
-/** @typedef {"github" | "gitlab" | "gitea" | "bitbucket" | "jira"} Tracker */
+/** @typedef {"github" | "gitlab" | "gitea" | "bitbucket" | "jira"} Service */
 
 /**
  * An issue or pull request that a link points to.
  * @typedef {object} Ref
- * @property {Tracker} tracker Forgejo is the same as Gitea here.
+ * @property {Service} service Forgejo is the same as Gitea here.
  * @property {string} host Such as "gitlab.com", in lowercase.
  * @property {string} project Such as "owner/repo", or for Jira, the path of the
  *   site on its host, which is usually empty.
@@ -67,19 +67,19 @@ export function parseRef(url, { giteaHosts = [] } = {}) {
   if (jira) {
     const [, project = "", id] = jira;
     const key = `${host}${project}/${id}`.toLowerCase();
-    return { tracker: "jira", host, project, id, type: "issue", label: id, key };
+    return { service: "jira", host, project, id, type: "issue", label: id, key };
   }
   const gitlab = GITLAB.exec(path) ?? (host === "gitlab.com" ? GITLAB_OLD.exec(path) : null);
   return numbered("gitlab", host, gitlab);
 }
 
 /**
- * @param {Tracker} tracker
+ * @param {Service} service
  * @param {string} host
  * @param {RegExpExecArray | null} match The project, kind and number.
  * @returns {Ref | null}
  */
-function numbered(tracker, host, match) {
+function numbered(service, host, match) {
   if (!match) {
     return null;
   }
@@ -87,10 +87,10 @@ function numbered(tracker, host, match) {
   const id = String(Number(digits));
   const isPR = /^(pull|merge)/i.test(kind);
   // GitLab numbers issues and merge requests apart, and writes "!1" for the latter.
-  const name = (tracker === "gitlab" && isPR ? "!" : "#") + id;
-  const prefix = tracker === "github" ? "" : `${host}/`;
+  const name = (service === "gitlab" && isPR ? "!" : "#") + id;
+  const prefix = service === "github" ? "" : `${host}/`;
   return {
-    tracker,
+    service,
     host,
     project,
     id,

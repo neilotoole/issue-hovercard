@@ -2,7 +2,7 @@
 
 /** @typedef {import("./sources.js").Source} Source */
 
-const PREFIX = "issue-hovercard:";
+const PREFIX = "link-hovercard:";
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 /**
@@ -14,7 +14,7 @@ export function parseTTL(ttl) {
   const match = /^(\d+)([smhd])$/.exec(String(ttl));
   const ms = match ? Number(match[1]) * UNITS[/** @type {keyof typeof UNITS} */ (match[2])] : ttl;
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
-    throw new TypeError(`issue-hovercard: invalid cache.ttl: ${JSON.stringify(ttl)}`);
+    throw new TypeError(`link-hovercard: invalid cache.ttl: ${JSON.stringify(ttl)}`);
   }
   return ms;
 }

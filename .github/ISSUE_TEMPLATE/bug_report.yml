@@ -1,0 +1,46 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: >-
+        And what did you expect? Screenshots help. Leave out tokens, and the titles of
+        private issues.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we see it?
+      description: >-
+        A page that shows it, or the link and the options that you pass to init. For the
+        Action, the workflow step and its log.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where is it?
+      options:
+        - The card on a page
+        - The GitHub Action
+        - The command
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of link-hovercard
+      placeholder: "0.0.4"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and operating system
+      description: Also any assistive technology, if it matters here.
+      placeholder: Firefox 140 on Windows 11

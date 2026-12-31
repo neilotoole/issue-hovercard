@@ -248,20 +248,12 @@ Private items have cards only if you use your own function as a [source](#source
 The card needs the [popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), which
 current versions of all the major browsers have. In an older browser, links have no cards.
 
-## Development
+## Contributing
 
-```bash
-npm install
-npm run check                 # lint, formatting and types
-npm test                      # unit tests
-npx playwright install        # once, for the next line
-npm run build && npm run test:browser
-```
-
-To try the [demo](demo/index.html), run `npx http-server` and open `/demo/`.
-
-To release a version, set it in `package.json` and in this README's examples, and merge that. Then push
-a tag such as `v1.2.3`, and GitHub Actions publishes it to npm.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a bug, work on the code or release a version.
+Report a vulnerability [privately](SECURITY.md). For what works with a keyboard and a screen reader,
+and what doesn't yet, see [ACCESSIBILITY.md](ACCESSIBILITY.md). The changes in each version are in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

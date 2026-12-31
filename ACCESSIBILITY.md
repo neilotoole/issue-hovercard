@@ -5,7 +5,8 @@ covers what works today, and what doesn't yet.
 
 ## What works
 
-- **Keyboard:** a card opens when a link gets keyboard focus, and closes when focus leaves.
+- **Keyboard:** a card opens when a link gets keyboard focus, and closes when focus leaves. In Safari,
+  Tab skips links unless you turn that on in its Advanced settings, so press Option+Tab instead.
 - **Closing a card:** press Escape. The focus or the pointer can stay where it is.
 - **Pointer:** a card stays open while the pointer is on it, so you can move onto it to read it.
 - **Text size:** the card grows if you set a larger font size in your browser.

@@ -1,15 +1,15 @@
 # link-hovercard
 
-Hover over a link to an issue or pull request, and see what it's about. Works with GitHub, GitLab,
-Gitea, Forgejo, Bitbucket and Jira.
+A small JavaScript widget for web pages. When a reader points at a link to an issue or pull request, a
+card shows its title, status and author, so they don't have to leave the page.
 
 ![A card for a merged GitHub pull request, in light and dark](https://raw.githubusercontent.com/neilotoole/link-hovercard/master/demo/card.png)
 
-It works on any website, with one script tag and no dependencies.
-[Try the demo](https://neilotoole.github.io/link-hovercard/demo/).
+Add one script tag to your site, with no dependencies and nothing to build. Works with GitHub, GitLab,
+Gitea, Forgejo, Bitbucket and Jira. **[Try the demo](https://neilotoole.github.io/link-hovercard/demo/)**
 
-It was created for [sq.io](https://sq.io), the website of [`sq`](https://github.com/neilotoole/sq), a
-command-line tool for working with data.
+Created for [sq.io](https://sq.io), the website of the [`sq`](https://github.com/neilotoole/sq)
+command-line data tool.
 
 ## Get started
 
@@ -37,7 +37,8 @@ first points at a link. It remembers the answer until they leave the page.
   no new cards until it resets. Other services have limits of their own.
 - **GitHub, or the other service, sees the reader's IP address** and your site's domain, but no cookies
   and not which page the reader is on.
-- **Never add an access token to your page.** Anyone could read it.
+- **Don't add an access token to your page** to get around a limit. Anyone could copy it and use it. See
+  [Security](#security).
 
 If any of that is a problem, use the options below.
 
@@ -72,7 +73,8 @@ Each source is one of these:
 - The URL of a JSON file. See [Use your own data file](#use-your-own-data-file).
 - A function that gets a reference to an item, and returns a card or a promise of one. A reference is
   such as `{ service: "gitlab", host: "gitlab.com", project: "a/b", id: "1", type: "issue" }`. For
-  Jira, `id` is such as `ABC-1`. This is the way to show private items, from your own backend.
+  Jira, `id` is such as `ABC-1`. This is the way to show private items, from your own backend,
+  which has to [check who's asking](#security).
 
 If a source fails or returns `undefined`, the next one is tried. If it returns `null`, there's no card.
 
@@ -123,8 +125,10 @@ To change its colors, set any of these CSS properties:
 ## Use your own data file
 
 A scheduled job can look up every issue and PR that your site links to, and save the cards in a JSON
-file. Then there's no limit for readers, cards open faster, and links to Jira have cards too. This
-GitHub Action does that:
+file. Then there's no limit for readers, cards open faster, and links to Jira have cards too.
+
+This project includes a [GitHub Action](https://github.com/marketplace/actions/link-hovercard) that does
+that. To use it, add a workflow such as this to your site's repo:
 
 ```yaml
 name: Link cards
@@ -229,6 +233,21 @@ your site:
 For Cloudflare R2 and other services that work like S3, add `--endpoint-url`. A file attached to a
 GitHub release doesn't work, because GitHub doesn't let other websites' pages read it.
 
+## Security
+
+- **Don't put an access token in your page,** for example to get around GitHub's limit or to show
+  private items. Everything in a page's code is visible to anyone who opens it, so they could copy the
+  token and use it as you. Depending on the token, they could read your private repos, or even change
+  them. This script never needs one. Use a [data file](#use-your-own-data-file) instead: its token stays
+  in your CI job.
+- **Anyone who can load a data file can read every title in it,** including private ones if you set
+  `include-private`. If readers have to sign in to see your page, make sure that they have to for the
+  file too.
+- **If you write your own [source](#sources) function for private items,** your backend has to check that
+  the reader is allowed to see each one. The script can't do that.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## Supported links
 
 Links to public issues, and to pull or merge requests, have cards:
@@ -254,9 +273,8 @@ current versions of all the major browsers have. In an older browser, links have
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a bug, work on the code or release a version.
-Report a vulnerability [privately](SECURITY.md). For what works with a keyboard and a screen reader,
-and what doesn't yet, see [ACCESSIBILITY.md](ACCESSIBILITY.md). The changes in each version are in
-[CHANGELOG.md](CHANGELOG.md).
+For what works with a keyboard and a screen reader, and what doesn't yet, see
+[ACCESSIBILITY.md](ACCESSIBILITY.md). The changes in each version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

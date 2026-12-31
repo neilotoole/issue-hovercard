@@ -259,6 +259,9 @@ npm run build && npm run test:browser
 
 To try the [demo](demo/index.html), run `npx http-server` and open `/demo/`.
 
+To release a version, set it in `package.json` and in this README's examples, and merge that. Then push
+a tag such as `v1.2.3`, and GitHub Actions publishes it to npm.
+
 ## License
 
 [MIT](LICENSE). The icons are [Octicons](https://github.com/primer/octicons), also under the MIT

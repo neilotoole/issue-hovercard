@@ -8,8 +8,8 @@ card shows its title, status and author, so they don't have to leave the page.
 Add one script tag to your site, with no dependencies and nothing to build. Works with GitHub, GitLab,
 Gitea, Forgejo, Bitbucket and Jira. **[Try the demo](https://neilotoole.github.io/link-hovercard/demo/)**
 
-Created for [sq.io](https://sq.io), the website of the [`sq`](https://github.com/neilotoole/sq)
-command-line data tool.
+This widget was originally created for [sq.io](https://sq.io), the website of the
+[`sq`](https://github.com/neilotoole/sq) command-line data tool.
 
 ## Get started
 

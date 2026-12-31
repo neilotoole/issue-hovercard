@@ -2,6 +2,23 @@
 
 The changes in each version that affect users. Until v1.0.0, any version can have breaking changes.
 
+## v0.0.5 - 2026-12-31
+
+### Changed
+
+- **Breaking:** the command needs Node 22 or later, because Node 20 no longer gets security fixes. The
+  script for web pages isn't affected.
+  ([#11](https://github.com/neilotoole/link-hovercard/pull/11))
+
+### Fixed
+
+- Screen readers read out the title and status of a card that opens on keyboard focus.
+  ([#10](https://github.com/neilotoole/link-hovercard/pull/10))
+- Links in the same shadow root each have a card, and a description for screen readers.
+  ([#10](https://github.com/neilotoole/link-hovercard/pull/10))
+- The card's own words are marked as English, for screen readers on pages in other languages.
+  ([#10](https://github.com/neilotoole/link-hovercard/pull/10))
+
 ## v0.0.4 - 2026-12-31
 
 ### Fixed

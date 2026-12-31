@@ -1,5 +1,7 @@
-name: Link hovercard data
-description: Look up the issues and PRs that your site links to, for link-hovercard to show.
+name: Link Hovercard
+description: >-
+  Look up the issues and PRs that your site links to, and save their titles and
+  statuses for link-hovercard to show on hover.
 author: neilotoole
 branding:
   icon: message-square

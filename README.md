@@ -186,8 +186,11 @@ The file can be anywhere that your readers' browsers can load it from.
 
 #### On a branch
 
-The workflow above does this, and needs nothing but GitHub. Serve the file from your own site if you
-can. For example, on Netlify, add this to `_redirects`:
+The workflow above does this, and needs nothing but GitHub.
+
+If you can, serve the file from your own site, by having your web host fetch it from GitHub when a reader
+asks for it. For example, if your site is hosted on [Netlify](https://www.netlify.com), add this line to
+its [`_redirects`](https://docs.netlify.com/manage/routing/redirects/overview/) file:
 
 ```text
 /link-cards.json https://raw.githubusercontent.com/OWNER/REPO/link-cards/link-cards.json 200
@@ -219,7 +222,7 @@ GITHUB_TOKEN=... npx link-hovercard --out public/link-cards.json docs
 
 #### On S3, or anywhere else
 
-Upload the `file` output in a later step. For S3, after a step that
+Upload the `file` output in a later step. For [Amazon S3](https://aws.amazon.com/s3/), after a step that
 [signs in to AWS](https://github.com/aws-actions/configure-aws-credentials):
 
 ```yaml
@@ -240,8 +243,9 @@ your site:
 [{ "AllowedOrigins": ["https://example.com"], "AllowedMethods": ["GET"] }]
 ```
 
-For Cloudflare R2 and other services that work like S3, add `--endpoint-url`. A file attached to a
-GitHub release doesn't work, because GitHub doesn't let other websites' pages read it.
+For [Cloudflare R2](https://developers.cloudflare.com/r2/) and other services that work like S3, add
+`--endpoint-url`. A file attached to a GitHub release doesn't work, because GitHub doesn't let other
+websites' pages read it.
 
 ## Security
 

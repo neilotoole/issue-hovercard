@@ -18,7 +18,7 @@ Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.6"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.7"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -50,7 +50,7 @@ own, use this instead, which calls `init` with the options that you want:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.6/dist/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.7/dist/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -155,7 +155,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.6
+      - uses: neilotoole/link-hovercard@v0.0.7
         with:
           paths: docs
           branch: link-hovercard
@@ -214,7 +214,7 @@ Write the file to your site's directory of static files, before the step that bu
 cards are then as old as the last build.
 
 ```yaml
-- uses: neilotoole/link-hovercard@v0.0.6
+- uses: neilotoole/link-hovercard@v0.0.7
   with:
     paths: docs
     out: public/link-hovercard-data.json
@@ -234,7 +234,7 @@ Upload the `file` output in a later step. For [Amazon S3](https://aws.amazon.com
 
 ```yaml
 - id: cards
-  uses: neilotoole/link-hovercard@v0.0.6
+  uses: neilotoole/link-hovercard@v0.0.7
   with:
     paths: docs
 - run: aws s3 cp "$FILE" s3://my-bucket/link-hovercard-data.json --cache-control max-age=300

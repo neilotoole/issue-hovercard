@@ -2,6 +2,24 @@
 
 The changes in each version that affect users. Until v1.0.0, any version can have breaking changes.
 
+## v0.0.7 - 2026-12-31
+
+### Added
+
+- `--previous`, for the command to keep cards from an earlier data file if a service doesn't answer. By
+  default, it uses the file that it's about to replace. The Action uses the file on its `branch`.
+  ([#16](https://github.com/neilotoole/link-hovercard/pull/16))
+
+### Fixed
+
+- Cards for GitLab, Gitea, Forgejo, Bitbucket and Jira no longer disappear from the data file when the
+  service doesn't answer, or refuses because of its rate limit. They stay as they were, with the time
+  that they were looked up.
+  ([#16](https://github.com/neilotoole/link-hovercard/pull/16))
+- One failed query to GitHub no longer stops the data file from being updated. The query is tried again,
+  up to twice.
+  ([#16](https://github.com/neilotoole/link-hovercard/pull/16))
+
 ## v0.0.6 - 2026-12-31
 
 ### Added

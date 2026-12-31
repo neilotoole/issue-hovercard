@@ -2,6 +2,7 @@
 // The command line for src/collect.js. action.yml runs this too.
 
 import fs from "node:fs";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { collect } from "../src/collect.js";
 
@@ -46,6 +47,7 @@ async function main() {
     includePrivate: values["include-private"],
     giteaHosts: values["gitea-host"],
   });
+  fs.mkdirSync(path.dirname(values.out), { recursive: true });
   fs.writeFileSync(values.out, `${JSON.stringify(data, null, 1)}\n`);
   for (const { key, host } of refs.filter((ref) => !data.cards[ref.key])) {
     const why =

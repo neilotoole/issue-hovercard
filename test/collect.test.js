@@ -197,6 +197,138 @@ test("the command checks its arguments", () => {
   assert.equal(noToken.status, 1);
 });
 
+test("the Action writes the file where its inputs say", () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(dir, "action-")));
+  fs.writeFileSync(path.join(repo, "a.md"), "https://github.com/o/private/issues/1");
+  // Run the real command, with an answer from GitHub about a private repo.
+  const mocked = path.join(repo, "mock.mjs");
+  const item = { __typename: "Issue", title: "Secret", state: "OPEN", createdAt: "2026-01-02" };
+  const answer = JSON.stringify({ data: { r0: { visibility: "PRIVATE", item } } });
+  fs.writeFileSync(
+    mocked,
+    `globalThis.fetch = async () => new Response(${JSON.stringify(answer)});`,
+  );
+  const run = (inputs) => {
+    const output = path.join(repo, "output");
+    fs.writeFileSync(output, "");
+    const { status, stderr } = spawnSync("bash", [path.join(root, "action/collect.sh")], {
+      cwd: repo,
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        NODE_OPTIONS: `--import ${mocked}`,
+        GITHUB_ACTION_PATH: root,
+        GITHUB_OUTPUT: output,
+        GITHUB_TOKEN: "x",
+        RUNNER_TEMP: path.join(repo, "temp"),
+        INPUT_PATHS: "a.md\n",
+        INPUT_OUT: "",
+        INPUT_GITEA_HOSTS: "",
+        INPUT_INCLUDE_PRIVATE: "true",
+        ...inputs,
+      },
+    });
+    return { status, stderr, output: fs.readFileSync(output, "utf8") };
+  };
+  for (const [out, file] of [
+    ["", path.join(repo, "temp/link-cards.json")],
+    ["new dir/sub/cards.json", path.join(repo, "new dir/sub/cards.json")],
+    [path.join(repo, "full.json"), path.join(repo, "full.json")],
+    ["c:cards.json", path.join(repo, "c:cards.json")],
+  ]) {
+    const { status, stderr, output } = run({ INPUT_OUT: out });
+    assert.equal(status, 0, stderr);
+    assert.equal(output, `file=${file}\n`);
+    const { cards } = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(cards["o/private#1"].title, "Secret");
+  }
+  assert.equal(run({ INPUT_INCLUDE_PRIVATE: "True" }).status, 0);
+  assert.match(run({ INPUT_INCLUDE_PRIVATE: "false" }).stderr, /available/);
+  const { status, stderr, output } = run({ INPUT_OUT: "cards.json\n" });
+  assert.equal(status, 1);
+  assert.match(stderr, /line break/);
+  assert.equal(output, "");
+});
+
+test("check.sh refuses private titles on a public branch", () => {
+  const repo = fs.mkdtempSync(path.join(dir, "check-"));
+  const git = (...args) => execFileSync("git", args, { cwd: repo });
+  const bin = path.join(repo, "bin");
+  fs.mkdirSync(bin);
+  // Stand in for curl: record the URL, then answer. CI runs the real one.
+  const curl = [
+    "#!/bin/sh",
+    "for url; do :; done",
+    'echo "$url" >>urls',
+    'printf "HTTP/2 %s \\r\\nwww-authenticate: Basic realm=\\"%s\\"\\r\\n\\r\\n%s" "$STATUS" "$REALM" "$STATUS"',
+    'exit "$EXIT"',
+  ];
+  fs.writeFileSync(path.join(bin, "curl"), curl.join("\n"), { mode: 0o755 });
+  git("init", "-q");
+  git("remote", "add", "origin", "x");
+  const urls = path.join(repo, "urls");
+  const check = (origin, status, { realm = "GitHub", exit = 0 } = {}) => {
+    fs.rmSync(urls, { force: true });
+    git("remote", "set-url", "origin", origin);
+    return spawnSync("bash", [path.join(root, "action/check.sh")], {
+      cwd: repo,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        STATUS: String(status),
+        REALM: realm,
+        EXIT: String(exit),
+      },
+    });
+  };
+  for (const [origin, asked] of [
+    ["https://github.com/a/b", "a/b"],
+    ["https://github.com/a/b.git", "a/b.git"],
+    ["https://GitHub.com/A/b/", "A/b"],
+    ["https://x-access-token:secret@github.com/a/b", "a/b"],
+    ["git@github.com:a/b.git", "a/b.git"],
+    ["ssh://git@github.com/a/b.git", "a/b.git"],
+  ]) {
+    const { status, stderr } = check(origin, 401);
+    assert.equal(status, 0, stderr);
+    const url = `https://github.com/${asked}/info/refs?service=git-upload-pack`;
+    assert.equal(fs.readFileSync(urls, "utf8").trim(), url);
+    const refused = check(origin, 200);
+    assert.equal(refused.status, 1, origin);
+    assert.match(refused.stderr, /private titles on a public branch/);
+  }
+
+  // If it can't tell, it refuses, and says why.
+  const refuses = ({ status, stderr }, why) => {
+    assert.equal(status, 1);
+    assert.match(stderr, why);
+    assert.doesNotMatch(stderr, /secret/);
+  };
+  for (const status of [301, 403, 404, 407, 429, 500]) {
+    refuses(check("https://github.com/a/b", status), new RegExp(`status ${status}`));
+  }
+  refuses(check("https://github.com/a/b", 401, { realm: "Proxy" }), /status 401/);
+  refuses(check("https://github.com/a/b", 401, { exit: 18 }), /request to GitHub failed/);
+  for (const origin of [
+    "https://x:secret@notgithub.com/a/b",
+    "https://gitlab.com/mirrors/github.com/a/b",
+    "https://github.com.example.com/a/b",
+    "https://example.com/@github.com/a/b",
+    "git@example.com:github.com/a/b",
+    "/srv/git/github.com/a/b",
+    "/srv/https://github.com/a/b",
+    "/srv/ssh://github.com/a/b",
+    "git@notgithub.com:a/b.git",
+  ]) {
+    refuses(check(origin, 401), /isn't a github.com repo/);
+    assert.ok(!fs.existsSync(urls), origin);
+  }
+  git("remote", "set-url", "--add", "--push", "origin", "https://github.com/a/private");
+  git("remote", "set-url", "--add", "--push", "origin", "https://github.com/a/public");
+  refuses(check("https://github.com/a/b", 401), /more than one push URL/);
+});
+
 test("publish.sh replaces only a branch that it made", () => {
   const git = (...args) => execFileSync("git", args, { cwd: work, encoding: "utf8" }).trim();
   const remote = path.join(dir, "remote.git");
@@ -211,10 +343,10 @@ test("publish.sh replaces only a branch that it made", () => {
   git("push", "-q", "origin", "main");
   const main = git("rev-parse", "HEAD");
 
-  const publish = (branch, text) => {
-    fs.writeFileSync(path.join(dir, "data.json"), text);
+  const publish = (branch, text, file = path.join(dir, "data.json")) => {
+    fs.writeFileSync(file, text);
     const script = path.join(root, "action/publish.sh");
-    return spawnSync("bash", [script, path.join(dir, "data.json"), branch], {
+    return spawnSync("bash", [script, file, branch], {
       cwd: work,
       encoding: "utf8",
     });
@@ -226,6 +358,15 @@ test("publish.sh replaces only a branch that it made", () => {
     assert.equal(git("show", "got:link-cards.json"), text);
     assert.equal(git("rev-list", "--count", "got"), "1");
   }
+  // The repo's own filters, such as Git LFS, don't change what's published.
+  git("config", "filter.upper.clean", "tr a-z A-Z");
+  fs.writeFileSync(path.join(work, ".git/info/attributes"), "*.json filter=upper");
+  const inRepo = path.join(work, "cards.json");
+  assert.equal(publish("link-cards", "lower", inRepo).status, 0);
+  git("fetch", "-q", "--force", "origin", "link-cards:got");
+  assert.equal(git("show", "got:link-cards.json"), "lower");
+  fs.rmSync(inRepo);
+
   assert.match(publish("main", "three").stderr, /wasn't replaced/);
   assert.equal(git("ls-remote", "origin", "refs/heads/main").split("\t")[0], main);
   assert.equal(git("status", "--porcelain"), "");

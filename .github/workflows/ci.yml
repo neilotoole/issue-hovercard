@@ -48,7 +48,11 @@ jobs:
 
   action:
     # Run the Action itself, without publishing anything.
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,6 +62,43 @@ jobs:
           paths: |
             demo
             README.md
-      - run: jq -e '.version == 1 and ([.cards[] | select(.)] | length >= 6)' "${FILE}"
+      - id: out
+        uses: ./
+        with:
+          paths: demo
+          out: new dir/link-cards.json
+      # PowerShell shows that the paths work outside the Action's own shell.
+      - shell: pwsh
+        run: |
+          $data = Get-Content -Raw $env:DATA | ConvertFrom-Json -AsHashtable
+          $count = @($data.cards.Values | Where-Object { $_ }).Count
+          if ($data.version -ne 1 -or $count -lt 6) { throw "only $count cards" }
+          $expected = Join-Path $PWD "new dir" "link-cards.json"
+          if ($env:OUT -ne $expected) { throw "file is $env:OUT, not $expected" }
+          if (-not (Test-Path -LiteralPath $expected)) { throw "$expected doesn't exist" }
         env:
-          FILE: ${{ steps.data.outputs.file }}
+          DATA: ${{ steps.data.outputs.file }}
+          OUT: ${{ steps.out.outputs.file }}
+      # This repo is public, so this must stop before it looks anything up.
+      - id: private
+        continue-on-error: true
+        uses: ./
+        with:
+          paths: demo
+          out: private.json
+          branch: link-cards
+          include-private: true
+      - shell: bash
+        run: |
+          test "${OUTCOME}" = failure
+          test ! -e private.json
+          if action/check.sh 2>message; then exit 1; fi
+          cat message
+          grep -q "private titles on a public branch" message
+          # GitHub gives the same answer for a repo that doesn't exist as for a private one.
+          git init -q "${RUNNER_TEMP}/private"
+          cd "${RUNNER_TEMP}/private"
+          git remote add origin https://github.com/neilotoole/no-such-repo
+          "${GITHUB_WORKSPACE}/action/check.sh"
+        env:
+          OUTCOME: ${{ steps.private.outcome }}

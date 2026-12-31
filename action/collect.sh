@@ -19,7 +19,7 @@ while IFS= read -r line; do
   fi
 done <<<"${INPUT_PATHS}"
 
-file="${INPUT_OUT:-${RUNNER_TEMP}/link-cards.json}"
+file="${INPUT_OUT:-${RUNNER_TEMP}/link-hovercard-data.json}"
 if [[ "${file}" == *[$'\r\n']* ]]; then
   echo "link-hovercard: out can't have a line break in it" >&2
   exit 1

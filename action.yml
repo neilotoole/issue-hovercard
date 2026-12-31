@@ -13,12 +13,12 @@ inputs:
     required: true
   out:
     description: >-
-      Where to write the file, such as public/link-cards.json. By default, it's in a
+      Where to write the file, such as public/link-hovercard-data.json. By default, it's in a
       temporary directory.
     default: ""
   branch:
     description: >-
-      Publish the data as link-cards.json on this branch, replacing the branch's
+      Publish the data as link-hovercard-data.json on this branch, replacing the branch's
       last commit. Use a branch only for this. If it's empty, nothing is published.
     default: ""
   gitea-hosts:

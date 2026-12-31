@@ -18,7 +18,7 @@ Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.5"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.6"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -50,7 +50,7 @@ own, use this instead, which calls `init` with the options that you want:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.5/src/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.6/dist/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -89,8 +89,8 @@ Each source is one of these:
 If a source fails or returns `undefined`, the next one is tried. If it returns `null`, there's no card.
 
 ```js
-init({ sources: ["/link-cards.json", "live"] }); // your file, then a live lookup
-init({ sources: ["/link-cards.json"] }); // only your file
+init({ sources: ["/link-hovercard-data.json", "live"] }); // your file, then a live lookup
+init({ sources: ["/link-hovercard-data.json"] }); // only your file
 init({ sources: [(ref) => lookUp(ref)] }); // your own function
 ```
 
@@ -141,34 +141,34 @@ This project includes a [GitHub Action](https://github.com/marketplace/actions/l
 that. To use it, add a workflow such as this to your site's repo:
 
 ```yaml
-name: Link cards
+name: Link hovercard data
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write # to push the link-cards branch
+  contents: write # to push the link-hovercard branch
 
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.5
+      - uses: neilotoole/link-hovercard@v0.0.6
         with:
           paths: docs
-          branch: link-cards
+          branch: link-hovercard
 ```
 
-| Input             | Default            | Description                                                                             |
-| ----------------- | ------------------ | --------------------------------------------------------------------------------------- |
-| `paths`           | Required           | The files and directories to search for links, one per line.                            |
-| `out`             | A temporary file   | Where to write the file, such as `public/link-cards.json`.                              |
-| `branch`          | None               | Publish the data as `link-cards.json` on this branch, which must be only for this file. |
-| `gitea-hosts`     | None               | Hosts that run Gitea or Forgejo, one per line.                                          |
-| `include-private` | `false`            | Include items in GitHub repos that aren't public.                                       |
-| `token`           | The workflow's own | The token to look up items on GitHub with. It isn't sent to other services.             |
+| Input             | Default            | Description                                                                                      |
+| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| `paths`           | Required           | The files and directories to search for links, one per line.                                     |
+| `out`             | A temporary file   | Where to write the file, such as `public/link-hovercard-data.json`.                              |
+| `branch`          | None               | Publish the data as `link-hovercard-data.json` on this branch, which must be only for this file. |
+| `gitea-hosts`     | None               | Hosts that run Gitea or Forgejo, one per line.                                                   |
+| `include-private` | `false`            | Include items in GitHub repos that aren't public.                                                |
+| `token`           | The workflow's own | The token to look up items on GitHub with. It isn't sent to other services.                      |
 
 The `file` output is the full path of the JSON file.
 
@@ -193,8 +193,10 @@ asks for it. For example, if your site is hosted on [Netlify](https://www.netlif
 its [`_redirects`](https://docs.netlify.com/manage/routing/redirects/overview/) file:
 
 ```text
-/link-cards.json https://raw.githubusercontent.com/OWNER/REPO/link-cards/link-cards.json 200
+/link-hovercard-data.json https://raw.githubusercontent.com/OWNER/REPO/link-hovercard/link-hovercard-data.json 200
 ```
+
+`OWNER/REPO` is your repo, and `link-hovercard` is the branch from the workflow above.
 
 If your host can't do that, use the `raw.githubusercontent.com` URL as the source. Readers' browsers
 then contact GitHub, but the limit of 60 an hour doesn't apply.
@@ -207,17 +209,17 @@ Write the file to your site's directory of static files, before the step that bu
 cards are then as old as the last build.
 
 ```yaml
-- uses: neilotoole/link-hovercard@v0.0.5
+- uses: neilotoole/link-hovercard@v0.0.6
   with:
     paths: docs
-    out: public/link-cards.json
+    out: public/link-hovercard-data.json
 ```
 
 On GitLab CI, or anywhere else with Node 22 or later, run the command instead. `GITHUB_TOKEN` is needed
 only if you link to GitHub.
 
 ```bash
-GITHUB_TOKEN=... npx link-hovercard --out public/link-cards.json docs
+GITHUB_TOKEN=... npx link-hovercard --out public/link-hovercard-data.json docs
 ```
 
 #### On S3, or anywhere else
@@ -227,10 +229,10 @@ Upload the `file` output in a later step. For [Amazon S3](https://aws.amazon.com
 
 ```yaml
 - id: cards
-  uses: neilotoole/link-hovercard@v0.0.5
+  uses: neilotoole/link-hovercard@v0.0.6
   with:
     paths: docs
-- run: aws s3 cp "$FILE" s3://my-bucket/link-cards.json --cache-control max-age=300
+- run: aws s3 cp "$FILE" s3://my-bucket/link-hovercard-data.json --cache-control max-age=300
   env:
     FILE: ${{ steps.cards.outputs.file }}
 ```

@@ -74,14 +74,14 @@ jobs:
         uses: ./
         with:
           paths: demo
-          out: new dir/link-cards.json
+          out: new dir/link-hovercard-data.json
       # PowerShell shows that the paths work outside the Action's own shell.
       - shell: pwsh
         run: |
           $data = Get-Content -Raw $env:DATA | ConvertFrom-Json -AsHashtable
           $count = @($data.cards.Values | Where-Object { $_ }).Count
           if ($data.version -ne 1 -or $count -lt 6) { throw "only $count cards" }
-          $expected = Join-Path $PWD "new dir" "link-cards.json"
+          $expected = Join-Path $PWD "new dir" "link-hovercard-data.json"
           if ($env:OUT -ne $expected) { throw "file is $env:OUT, not $expected" }
           if (-not (Test-Path -LiteralPath $expected)) { throw "$expected doesn't exist" }
         env:
@@ -94,7 +94,7 @@ jobs:
         with:
           paths: demo
           out: private.json
-          branch: link-cards
+          branch: link-hovercard
           include-private: true
       - shell: bash
         run: |

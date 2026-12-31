@@ -231,7 +231,7 @@ test("the Action writes the file where its inputs say", () => {
     return { status, stderr, output: fs.readFileSync(output, "utf8") };
   };
   for (const [out, file] of [
-    ["", path.join(repo, "temp/link-cards.json")],
+    ["", path.join(repo, "temp/link-hovercard-data.json")],
     ["new dir/sub/cards.json", path.join(repo, "new dir/sub/cards.json")],
     [path.join(repo, "full.json"), path.join(repo, "full.json")],
     ["c:cards.json", path.join(repo, "c:cards.json")],
@@ -352,19 +352,19 @@ test("publish.sh replaces only a branch that it made", () => {
     });
   };
   for (const text of ["one", "two"]) {
-    const { status, stderr } = publish("link-cards", text);
+    const { status, stderr } = publish("link-hovercard", text);
     assert.equal(status, 0, stderr);
-    git("fetch", "-q", "--force", "origin", "link-cards:got");
-    assert.equal(git("show", "got:link-cards.json"), text);
+    git("fetch", "-q", "--force", "origin", "link-hovercard:got");
+    assert.equal(git("show", "got:link-hovercard-data.json"), text);
     assert.equal(git("rev-list", "--count", "got"), "1");
   }
   // The repo's own filters, such as Git LFS, don't change what's published.
   git("config", "filter.upper.clean", "tr a-z A-Z");
   fs.writeFileSync(path.join(work, ".git/info/attributes"), "*.json filter=upper");
   const inRepo = path.join(work, "cards.json");
-  assert.equal(publish("link-cards", "lower", inRepo).status, 0);
-  git("fetch", "-q", "--force", "origin", "link-cards:got");
-  assert.equal(git("show", "got:link-cards.json"), "lower");
+  assert.equal(publish("link-hovercard", "lower", inRepo).status, 0);
+  git("fetch", "-q", "--force", "origin", "link-hovercard:got");
+  assert.equal(git("show", "got:link-hovercard-data.json"), "lower");
   fs.rmSync(inRepo);
 
   assert.match(publish("main", "three").stderr, /wasn't replaced/);

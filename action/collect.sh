@@ -3,7 +3,8 @@
 set -euo pipefail
 
 args=()
-if [[ "${INPUT_INCLUDE_PRIVATE}" == "true" ]]; then
+# action.yml ignores case too.
+if [[ "${INPUT_INCLUDE_PRIVATE}" == [Tt][Rr][Uu][Ee] ]]; then
   args+=(--include-private)
 fi
 while read -r host; do
@@ -19,10 +20,13 @@ while IFS= read -r line; do
 done <<<"${INPUT_PATHS}"
 
 file="${INPUT_OUT:-${RUNNER_TEMP}/link-cards.json}"
-if [[ "${file}" != /* && "${file}" != [A-Za-z]:* ]]; then
-  # A later step can run in another directory.
-  file="${PWD}/${file}"
+if [[ "${file}" == *[$'\r\n']* ]]; then
+  echo "link-hovercard: out can't have a line break in it" >&2
+  exit 1
 fi
+# A later step can run in another directory. On Windows, it may also not know this
+# shell's own kind of path, such as /d/a/b, so let Node make it a full path.
+file=$(node -p 'require("node:path").resolve(process.argv[1])' -- "${file}")
 node "${GITHUB_ACTION_PATH}/bin/link-hovercard.js" --out "${file}" ${args[@]+"${args[@]}"} \
   -- ${paths[@]+"${paths[@]}"}
 echo "file=${file}" >>"${GITHUB_OUTPUT}"

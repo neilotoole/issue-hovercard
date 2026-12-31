@@ -32,7 +32,8 @@ export GIT_AUTHOR_NAME="github-actions[bot]" GIT_COMMITTER_NAME="github-actions[
 export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
 export GIT_COMMITTER_EMAIL="${GIT_AUTHOR_EMAIL}"
 
-blob=$(git hash-object -w "${file}")
+# If the file is in the repo, its .gitattributes could change what's published.
+blob=$(git hash-object -w --no-filters "${file}")
 tree=$(printf '100644 blob %s\t%s\n' "${blob}" "${name}" | git mktree)
 # Hosts such as Netlify could otherwise try to build a site from this branch.
 commit=$(git commit-tree "${tree}" -m "Update ${name} [skip ci]")

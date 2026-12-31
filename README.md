@@ -159,7 +159,8 @@ The `file` output is the full path of the JSON file.
 > GitHub repos are left out unless you set `include-private`. Other services are asked without signing
 > in, so their private items are always left out.
 >
-> With `include-private`, the Action refuses to publish on a branch of a public repo.
+> With `include-private`, the Action refuses to publish on a branch of a public repo, or if it can't
+> tell whether the repo is public.
 
 ### Where to put the file
 
@@ -213,8 +214,9 @@ Upload the `file` output in a later step. For S3, after a step that
     FILE: ${{ steps.cards.outputs.file }}
 ```
 
-Everyone must be able to read the file. If it isn't on the same domain as your site, the bucket also
-needs a CORS rule that allows your site:
+Everyone must be able to read the file. If your site is at `https://example.com` and the file is
+anywhere else, even at `https://assets.example.com`, the bucket also needs a CORS rule that allows
+your site:
 
 ```json
 [{ "AllowedOrigins": ["https://example.com"], "AllowedMethods": ["GET"] }]

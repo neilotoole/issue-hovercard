@@ -49,6 +49,6 @@ CI has to pass before a pull request can be merged.
    text of the GitHub release. To see it, run `node scripts/release-notes.js v1.2.3`.
 3. Merge that, then push a tag such as `v1.2.3`. GitHub Actions publishes the version to npm, and then
    publishes the GitHub release. A version tag can't be moved or deleted.
-4. To update the Action's listing on GitHub Marketplace, edit the
-   [release](https://github.com/neilotoole/link-hovercard/releases) and choose to publish it there.
-   This is the only step that has to be done by hand.
+
+npm can take a few minutes to make a new version available. The Action's page on GitHub Marketplace shows
+the new version by itself.

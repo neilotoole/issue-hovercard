@@ -16,8 +16,9 @@ covers what works today, and what doesn't yet.
   depends on color alone.
 - **High contrast:** in a high contrast mode, such as a Windows contrast theme, the card uses that
   mode's colors.
-- **Screen readers:** the card is a tooltip, and is the link's description while it's open. For a link
-  inside a shadow root, that needs a browser with
+- **Screen readers:** when a card opens on keyboard focus, its title and status are read out after the
+  link. The whole card is the link's description while it's open, for the author, date and the rest.
+  For a link inside a shadow root, the description needs a browser with
   [`ariaDescribedByElements`](https://developer.mozilla.org/en-US/docs/Web/API/Element/ariaDescribedByElements),
   which current versions of the major browsers have.
 - **Language:** the card's own words are always in English, and are marked as English, so that a screen
@@ -28,9 +29,8 @@ The tests check most of this in Chromium, Firefox and WebKit, and run
 
 ## Known limits
 
-- **Screen readers may not read a card by themselves.** It opens at least 0.3 seconds after the link
-  gets focus, when a screen reader may already have read the link. This hasn't been tested with screen
-  readers yet.
+- **Only VoiceOver has been tried,** in Safari on a Mac. Cards haven't been tested with NVDA, JAWS or
+  other screen readers yet.
 - **Titles have no language of their own,** because the script doesn't know it. A screen reader takes
   them to be in the page's language. The same goes for a site's own status names, such as Jira's.
 - **There are no cards on touch screens,** because a tap follows the link.

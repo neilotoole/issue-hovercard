@@ -4,7 +4,7 @@
 import { cached, parseTTL } from "./cache.js";
 import { isDarkBehind, place } from "./page.js";
 import { parseRef } from "./ref.js";
-import { render } from "./render.js";
+import { render, spoken, statusElement } from "./render.js";
 import { chain, fileSource, functionSource, liveSource, remember } from "./sources.js";
 
 /** @typedef {import("./card.js").Card} Card */
@@ -87,9 +87,15 @@ export function init(options = {}) {
 
   /**
    * The link whose card is open or about to open. Only one card is open at a time.
-   * @type {{ link: HTMLAnchorElement, ref: Ref, card?: HTMLElement, undescribe?: () => void } | null}
+   * @type {{ link: HTMLAnchorElement, ref: Ref, card?: HTMLElement, undescribe?: () => void, speak?: boolean } | null}
    */
   let active = null;
+  /**
+   * What screen readers read out when a card opens on keyboard focus. By then, they
+   * have already read the link, so its new description isn't enough.
+   * @type {HTMLElement | undefined}
+   */
+  let status;
   /** @type {ReturnType<typeof setTimeout>[]} */
   let openTimers = [];
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -101,6 +107,7 @@ export function init(options = {}) {
     clearTimeout(hideTimer);
     active?.undescribe?.();
     active?.card?.remove();
+    status?.replaceChildren();
     active = null;
   }
 
@@ -184,6 +191,9 @@ export function init(options = {}) {
     card.style.setProperty("--x", `${left + scrollX}px`);
     card.style.setProperty("--y", `${top + scrollY}px`);
     target.undescribe = describe(link, card);
+    if (target.speak) {
+      status?.replaceChildren(...spoken(found.card));
+    }
   }
 
   const listeners = new AbortController();
@@ -254,8 +264,18 @@ export function init(options = {}) {
     watchRootsOf(event);
     const link = linkOf(event);
     // Not after a click, which would leave a card open.
-    if (link?.matches(":focus-visible")) {
-      openSoon(link);
+    if (!link?.matches(":focus-visible")) {
+      return;
+    }
+    openSoon(link);
+    if (active?.link === link && !active.card) {
+      active.speak = true;
+      // Screen readers notice only what changes in an element that's already there,
+      // so add it before the card opens.
+      status ??= statusElement();
+      if (!status.isConnected) {
+        document.body.append(status);
+      }
     }
   }
 
@@ -293,6 +313,7 @@ export function init(options = {}) {
 
   function destroy() {
     close();
+    status?.remove();
     listeners.abort();
     if (global[RUNNING] === destroy) {
       delete global[RUNNING];

@@ -100,3 +100,45 @@ export function render(ref, { card, checkedAt }, dark) {
   root.append(body);
   return host;
 }
+
+/**
+ * What a screen reader says when a card opens. It's short, because a reader who
+ * tabs through a page hears it for every link. The whole card is the link's
+ * description, for a reader who wants the rest.
+ * @param {import("./card.js").Card} card
+ * @returns {(string | Node)[]}
+ */
+export function spoken(card) {
+  const title = titleParts(card.title).map(({ text }) => text);
+  const label = card.label ?? english(element("span", "", cardText(card, Date.now()).label));
+  // The comma makes a screen reader pause.
+  return [title.join(""), ", ", label];
+}
+
+/**
+ * Build the element that screen readers read out when its text changes. It can't be
+ * seen, but it isn't hidden from them.
+ */
+export function statusElement() {
+  const el = document.createElement("link-hovercard-status");
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  const style = {
+    display: "block",
+    position: "fixed",
+    inset: "0 auto auto 0",
+    width: "1px",
+    height: "1px",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    overflow: "hidden",
+    "clip-path": "inset(50%)",
+    "white-space": "nowrap",
+  };
+  for (const [name, value] of Object.entries(style)) {
+    // The site's styles apply to this element.
+    el.style.setProperty(name, value, "important");
+  }
+  return el;
+}

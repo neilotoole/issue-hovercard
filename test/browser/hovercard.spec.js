@@ -418,8 +418,10 @@ test("destroy stops the cards", async ({ page }) => {
   );
   await page.hover("#issue");
   await expect(page.locator(CARD)).toBeVisible();
+  await page.focus("#issue");
   await page.evaluate(() => window.cards.destroy());
   await expect(page.locator(CARD)).toHaveCount(0);
+  await expect(page.locator("link-hovercard-status")).toHaveCount(0);
   await page.hover("#pr");
   await settle(page);
   await expect(page.locator(CARD)).toHaveCount(0);
@@ -593,4 +595,55 @@ test("links in the same shadow root each have a card", async ({ page, browserNam
   await page.keyboard.press(tab);
   await expect(page.locator("#two")).toBeFocused();
   await expect(card).toContainText("#2");
+});
+
+test("a card that opens on keyboard focus is read out, but not on hover", async ({
+  page,
+  browserName,
+}) => {
+  await openPage(page, LINKS + DROP_IN);
+  const card = page.locator(CARD);
+  const status = page.locator("link-hovercard-status");
+  await page.hover("#issue");
+  await expect(card).toContainText("#1");
+  await expect(status).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await expect(card).toHaveCount(0);
+
+  // Note each change, because a screen reader reads only what changes after the
+  // element is there.
+  await page.evaluate(() => {
+    window.changes = [];
+    new MutationObserver((records) => {
+      for (const { target, addedNodes } of records) {
+        if ([...addedNodes].some((node) => node.localName === "link-hovercard-status")) {
+          window.changes.push("added");
+        } else if (target.localName === "link-hovercard-status") {
+          window.changes.push(target.textContent);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
+  await expect(card).toContainText("#1");
+  await expect(status).toHaveRole("status");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  const first = "Fix parse & <b>bold</b>, Open";
+  await expect(status).toHaveText(first);
+  await expect(status.locator('[lang="en"]')).toHaveText(["Open"]);
+  // It's only for screen readers.
+  const { width, height } = await status.boundingBox();
+  expect(width * height).toBeLessThanOrEqual(1);
+
+  await page.keyboard.press(tab);
+  const second = "Add a thing, Merged";
+  await expect(status).toHaveText(second);
+  await page.keyboard.press("Escape");
+  await expect(status).toBeEmpty();
+  expect(await page.evaluate(() => window.changes.filter(Boolean))).toEqual([
+    "added",
+    first,
+    second,
+  ]);
 });

@@ -317,6 +317,9 @@ test("check.sh refuses private titles on a public branch", () => {
     "https://example.com/@github.com/a/b",
     "git@example.com:github.com/a/b",
     "/srv/git/github.com/a/b",
+    "/srv/https://github.com/a/b",
+    "/srv/ssh://github.com/a/b",
+    "git@notgithub.com:a/b.git",
   ]) {
     refuses(check(origin, 401), /isn't a github.com repo/);
     assert.ok(!fs.existsSync(urls), origin);

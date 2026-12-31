@@ -8,13 +8,16 @@ Gitea, Forgejo, Bitbucket and Jira.
 It works on any website, with one script tag and no dependencies.
 [Try the demo](https://neilotoole.github.io/link-hovercard/demo/).
 
+It was created for [sq.io](https://sq.io), the website of [`sq`](https://github.com/neilotoole/sq), a
+command-line tool for working with data.
+
 ## Get started
 
 Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.4"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.5"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -44,7 +47,7 @@ To set options, use `link-hovercard/core`, which doesn't start by itself:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.4/src/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.5/src/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -138,7 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.4
+      - uses: neilotoole/link-hovercard@v0.0.5
         with:
           paths: docs
           branch: link-cards
@@ -187,14 +190,14 @@ Write the file to your site's directory of static files, before the step that bu
 cards are then as old as the last build.
 
 ```yaml
-- uses: neilotoole/link-hovercard@v0.0.4
+- uses: neilotoole/link-hovercard@v0.0.5
   with:
     paths: docs
     out: public/link-cards.json
 ```
 
-On GitLab CI, or anywhere else with Node, run the command instead. `GITHUB_TOKEN` is needed only if you
-link to GitHub.
+On GitLab CI, or anywhere else with Node 22 or later, run the command instead. `GITHUB_TOKEN` is needed
+only if you link to GitHub.
 
 ```bash
 GITHUB_TOKEN=... npx link-hovercard --out public/link-cards.json docs
@@ -207,7 +210,7 @@ Upload the `file` output in a later step. For S3, after a step that
 
 ```yaml
 - id: cards
-  uses: neilotoole/link-hovercard@v0.0.4
+  uses: neilotoole/link-hovercard@v0.0.5
   with:
     paths: docs
 - run: aws s3 cp "$FILE" s3://my-bucket/link-cards.json --cache-control max-age=300

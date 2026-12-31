@@ -8,6 +8,11 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # Its major version should be the Node version that CI uses, so that the type
+      # check doesn't allow anything newer. Change both together.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /

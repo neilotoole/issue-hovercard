@@ -3,6 +3,7 @@
 // built script, in the same way that a site does.
 
 import fs from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const SITE = "http://site.test";
@@ -422,4 +423,174 @@ test("destroy stops the cards", async ({ page }) => {
   await page.hover("#pr");
   await settle(page);
   await expect(page.locator(CARD)).toHaveCount(0);
+});
+
+/** Look for problems with the card that's open. */
+async function expectAccessible(page) {
+  const { violations, passes } = await new AxeBuilder({ page })
+    .include(CARD)
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations).toEqual([]);
+  // Otherwise, a card that axe can't see into would pass.
+  expect(passes.map(({ id }) => id)).toContain("color-contrast");
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`axe finds no problems with any state's ${theme} card`, async ({ page }) => {
+    const states = ["open", "draft", "merged", "closed", "not_planned", "duplicate", "done"];
+    const links = states.map(
+      (state, i) => `<a id="${state}" href="https://github.com/a/b/pull/${i}">${state}</a>`,
+    );
+    const source = `(ref) => ({
+      type: "pr", state: ${JSON.stringify(states)}[ref.id], title: "Add \`a thing\`",
+      author: "alice", date: "2026-01-02T12:00:00Z", additions: 10, deletions: 2,
+    })`;
+    await openPage(
+      page,
+      `<p style="margin: 200px 100px">${links.join(" ")}</p>
+      ${core(`{ theme: "${theme}", sources: [${source}] }`)}`,
+    );
+    for (const state of states) {
+      await page.hover(`#${state}`);
+      await expect(page.locator(CARD).locator(`.state.${state}`)).toBeVisible();
+      await expectAccessible(page);
+    }
+  });
+}
+
+test("a link in a shadow root is described by its card", async ({ page, browserName }) => {
+  await openPage(page, `<div id="app" style="margin: 200px"></div>${DROP_IN}`);
+  await page.evaluate(() => {
+    document.querySelector("#app").attachShadow({ mode: "open" }).innerHTML = `
+      <a id="plain" href="https://github.com/a/b/issues/1">plain</a>
+      <a id="own" href="https://github.com/a/b/pull/2" aria-describedby="mine">own</a>
+      <span id="mine">Mine</span>`;
+  });
+  const describedBy = (id) =>
+    page
+      .locator(id)
+      .evaluate((link) => link.ariaDescribedByElements?.map((el) => el.id || el.localName));
+  const card = page.locator(CARD);
+
+  await page.hover("#plain");
+  await expect(card).toContainText("#1");
+  expect(await describedBy("#plain")).toEqual([CARD]);
+  if (browserName === "chromium") {
+    // What the browser tells a screen reader.
+    const client = await page.context().newCDPSession(page);
+    const { nodes } = await client.send("Accessibility.getFullAXTree");
+    const link = nodes.find(({ role, name }) => role?.value === "link" && name?.value === "plain");
+    expect(link.description.value).toContain("Fix parse");
+  }
+  await page.hover("#own");
+  await expect(card).toContainText("#2");
+  expect(await describedBy("#own")).toEqual(["mine", CARD]);
+  await expect(page.locator("#plain")).not.toHaveAttribute("aria-describedby");
+
+  await page.mouse.move(5, 5);
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("#own")).toHaveAttribute("aria-describedby", "mine");
+  expect(await describedBy("#own")).toEqual(["mine"]);
+});
+
+test("the card's own words are marked as English, but not a title or a custom label", async ({
+  page,
+}) => {
+  const old = "2020-01-02T12:00:00Z";
+  const card = { type: "issue", state: "open", title: "Un titre", author: "alice", date: old };
+  await openPage(page, LINKS + core('{ sources: ["/cards.json"] }'), {
+    files: {
+      "/cards.json": {
+        version: 1,
+        checkedAt: old,
+        cards: { "a/b#1": card, "a/b#2": { ...card, label: "En cours" } },
+      },
+    },
+  });
+  const english = page.locator(CARD).locator('[lang="en"]');
+  await page.hover("#issue");
+  await expect(english).toHaveText(["Open", "opened Jan 2, 2020", "Status as of Jan 2, 2020"]);
+  await page.hover("#pr");
+  await expect(page.locator(CARD)).toContainText("En cours");
+  await expect(english).toHaveText(["opened Jan 2, 2020", "Status as of Jan 2, 2020"]);
+});
+
+test("the card is readable in a high contrast mode", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "Safari has no forced colors");
+  await page.emulateMedia({ forcedColors: "active" });
+  await openPage(page, LINKS + DROP_IN);
+  await page.hover("#pr");
+  const card = page.locator(CARD);
+  await expect(card).toBeVisible();
+  const colors = await card.evaluate((host) => {
+    const style = (selector) => getComputedStyle(host.shadowRoot.querySelector(selector));
+    const system = (color) => {
+      const el = document.body.appendChild(document.createElement("i"));
+      el.style.color = color;
+      const value = getComputedStyle(el).color;
+      el.remove();
+      return value;
+    };
+    return {
+      active: matchMedia("(forced-colors: active)").matches,
+      text: system("CanvasText"),
+      background: system("Canvas"),
+      actual: {
+        background: style(".card").backgroundColor,
+        border: style(".card").borderTopColor,
+        title: style(".title").color,
+        state: style(".state").color,
+        icon: style(".state svg").fill,
+      },
+    };
+  });
+  expect(colors.active).toBe(true);
+  expect(colors.text).not.toBe(colors.background);
+  const { text, background } = colors;
+  expect(colors.actual).toEqual({
+    background,
+    border: text,
+    title: text,
+    state: text,
+    icon: text,
+  });
+});
+
+test("links in the same shadow root each have a card", async ({ page, browserName }) => {
+  await openPage(page, `<div id="app" style="margin: 200px"></div>${DROP_IN}`);
+  await page.evaluate(() => {
+    document.querySelector("#app").attachShadow({ mode: "open" }).innerHTML = `
+      <a id="one" href="https://github.com/a/b/issues/1">one</a> <span id="nested"></span>
+      <p id="text">Some text</p>
+      <div id="box" style="height: 60px; overflow: auto">
+        <a id="boxed" href="https://github.com/a/b/issues/3">boxed</a>
+        <div style="height: 500px"></div>
+      </div>`;
+    const nested = document.querySelector("#app").shadowRoot.querySelector("#nested");
+    nested.attachShadow({ mode: "open" }).innerHTML =
+      '<a id="two" href="https://github.com/a/b/pull/2">two</a>';
+  });
+  const card = page.locator(CARD);
+  // The page outside isn't told when the pointer moves within a shadow root.
+  await page.hover("#one");
+  await expect(card).toContainText("#1");
+  await page.hover("#two");
+  await expect(card).toContainText("#2");
+  await page.hover("#text");
+  await expect(card).toHaveCount(0);
+  await page.hover("#boxed");
+  await expect(card).toContainText("#3");
+  await page.locator("#box").evaluate((box) => box.scrollBy(0, 10));
+  await expect(card).toHaveCount(0);
+
+  // Nor when focus does.
+  await page.mouse.move(5, 5);
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
+  await expect(page.locator("#one")).toBeFocused();
+  await expect(card).toContainText("#1");
+  await page.keyboard.press(tab);
+  await expect(page.locator("#two")).toBeFocused();
+  await expect(card).toContainText("#2");
 });

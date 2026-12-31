@@ -22,6 +22,16 @@ function element(tag, className, ...children) {
   return el;
 }
 
+/**
+ * Mark text that this script wrote as English, because the page can be in another
+ * language, and a screen reader would then mispronounce it.
+ * @param {HTMLElement} el
+ */
+function english(el) {
+  el.lang = "en";
+  return el;
+}
+
 /** @param {string} name */
 function icon(name) {
   const svg = document.createElementNS(SVG, "svg");
@@ -42,8 +52,15 @@ function icon(name) {
 export function render(ref, { card, checkedAt }, dark) {
   const info = cardText(card, checkedAt);
 
-  const facts = [card.author, info.date].filter((fact) => fact != null);
-  const meta = element("div", "meta", ...(facts.length > 0 ? [facts.join(" · ")] : []));
+  const state = element("span", `state ${card.state}`, icon(info.icon), info.label);
+  if (card.label === undefined) {
+    english(state);
+  }
+
+  const meta = element("div", "meta", ...(card.author ? [card.author] : []));
+  if (info.date) {
+    meta.append(...(card.author ? [" · "] : []), english(element("span", "date", info.date)));
+  }
   if (info.additions && info.deletions) {
     meta.append(
       " · ",
@@ -69,12 +86,7 @@ export function render(ref, { card, checkedAt }, dark) {
   const body = element(
     "div",
     "card",
-    element(
-      "div",
-      "header",
-      element("span", "ref", ref.label),
-      element("span", `state ${card.state}`, icon(info.icon), info.label),
-    ),
+    element("div", "header", element("span", "ref", ref.label), state),
     element(
       "div",
       "title",
@@ -83,7 +95,7 @@ export function render(ref, { card, checkedAt }, dark) {
     ...(meta.hasChildNodes() ? [meta] : []),
   );
   if (info.note) {
-    body.append(element("div", "note", info.note));
+    body.append(english(element("div", "note", info.note)));
   }
   root.append(body);
   return host;

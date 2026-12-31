@@ -1,6 +1,7 @@
 name: Release
 
-# When a tag such as v1.2.3 is pushed, publish to npm and draft a GitHub release.
+# When a tag such as v1.2.3 is pushed, publish to npm, then publish a GitHub
+# release with the version's section of CHANGELOG.md.
 # npm trusts this file by its name, so there's no token. If it's renamed, set it up
 # on npm again:
 #
@@ -34,24 +35,12 @@ jobs:
             echo "::error::The README's examples use ${used} instead of ${version}"
             exit 1
           fi
-      - name: Get the release notes from the changelog
-        run: |
-          # GitHub shows each line break in the notes, so join the lines of a list item.
-          awk -v tag="${GITHUB_REF_NAME}" '
-            /^## / { found = ($2 == tag); next }
-            !found { next }
-            /^  / { sub(/^ +/, " "); printf "%s", $0; next }
-            { printf "%s%s", (n++ ? "\n" : ""), $0 }
-            END { print "" }
-          ' CHANGELOG.md >notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
-            echo "::error::CHANGELOG.md has nothing for ${GITHUB_REF_NAME}"
-            exit 1
-          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
+      - run: node scripts/release-notes.js "${GITHUB_REF_NAME}" | tee notes.md
+        shell: bash # so that an error isn't lost in the pipe
       - run: npm ci
       - run: npm pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -84,7 +73,7 @@ jobs:
           name: package
       - run: npm publish ./link-hovercard-*.tgz
 
-  draft:
+  release:
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -95,10 +84,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: notes
-      # It's a draft because the Marketplace listing can only be updated by hand, when
-      # the release is published.
       - run: >-
-          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag
+          gh release create "${GITHUB_REF_NAME}" --verify-tag
           --title "${GITHUB_REF_NAME}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

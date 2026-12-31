@@ -19,6 +19,19 @@ while IFS= read -r line; do
   fi
 done <<<"${INPUT_PATHS}"
 
+# If a service doesn't answer, its items keep the cards that were last published.
+if [[ -n "${INPUT_BRANCH}" ]]; then
+  previous="${RUNNER_TEMP}/link-hovercard-previous.json"
+  old=$(git ls-remote origin "refs/heads/${INPUT_BRANCH}" | cut -f 1)
+  # There's no branch before the first run. If it has other files, publish.sh stops.
+  if [[ -n "${old}" ]]; then
+    git fetch --quiet --depth=1 origin "refs/heads/${INPUT_BRANCH}"
+    if git show FETCH_HEAD:link-hovercard-data.json >"${previous}"; then
+      args+=(--previous "${previous}")
+    fi
+  fi
+fi
+
 file="${INPUT_OUT:-${RUNNER_TEMP}/link-hovercard-data.json}"
 if [[ "${file}" == *[$'\r\n']* ]]; then
   echo "link-hovercard: out can't have a line break in it" >&2

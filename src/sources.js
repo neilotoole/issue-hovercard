@@ -79,7 +79,9 @@ export function fileSource(url) {
       return undefined;
     }
     const card = Object.hasOwn(data.cards, key) ? data.cards[key] : undefined;
-    return card && { card, checkedAt: Date.parse(data.checkedAt) || Date.now() };
+    // A card has its own time if it's older than the rest of the file.
+    const checkedAt = Date.parse(card?.checkedAt) || Date.parse(data.checkedAt) || Date.now();
+    return card && { card, checkedAt };
   };
 }
 

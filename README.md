@@ -172,6 +172,11 @@ jobs:
 
 The `file` output is the full path of the JSON file.
 
+If GitHub can't be reached after a few tries, the job fails and the published file stays as it was. If
+another service doesn't answer, or refuses because of its rate limit, its items keep the cards that are
+already on the `branch`, or in the `out` file if there's one. An open item whose card is more than a day
+old says when it was last checked.
+
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal
 > GitHub repos are left out unless you set `include-private`. Other services are asked without signing

@@ -110,6 +110,15 @@ test("fileSource loads the file once, and tells missing from unavailable", async
   assert.equal(fetched.mock.callCount(), 1);
 });
 
+test("fileSource uses a card's own time if it has one", async () => {
+  const checkedAt = "2026-01-04T00:00:00Z";
+  const cards = { "a/b#1": { ...card, checkedAt }, "a/b#2": { ...card, checkedAt: "x" } };
+  mockFetch({ body: { version: 1, checkedAt: "2026-01-05T00:00:00Z", cards } });
+  const source = fileSource("/cards.json");
+  assert.equal((await source(ref(1))).checkedAt, Date.parse(checkedAt));
+  assert.equal((await source(ref(2))).checkedAt, Date.parse("2026-01-05T00:00:00Z"));
+});
+
 test("fileSource reads a file with no version, but not a newer version", async () => {
   mockFetch({ body: { cards: { "a/b#1": card } } });
   assert.ok(await fileSource("/a.json")(ref()));

@@ -4,7 +4,7 @@
 import { cached, parseTTL } from "./cache.js";
 import { isDarkBehind, place } from "./page.js";
 import { parseRef } from "./ref.js";
-import { render } from "./render.js";
+import { render, spoken, statusElement } from "./render.js";
 import { chain, fileSource, functionSource, liveSource, remember } from "./sources.js";
 
 /** @typedef {import("./card.js").Card} Card */
@@ -87,9 +87,15 @@ export function init(options = {}) {
 
   /**
    * The link whose card is open or about to open. Only one card is open at a time.
-   * @type {{ link: HTMLAnchorElement, ref: Ref, card?: HTMLElement } | null}
+   * @type {{ link: HTMLAnchorElement, ref: Ref, card?: HTMLElement, undescribe?: () => void, speak?: boolean } | null}
    */
   let active = null;
+  /**
+   * What screen readers read out when a card opens on keyboard focus. By then, they
+   * have already read the link, so its new description isn't enough.
+   * @type {HTMLElement | undefined}
+   */
+  let status;
   /** @type {ReturnType<typeof setTimeout>[]} */
   let openTimers = [];
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -99,10 +105,9 @@ export function init(options = {}) {
     openTimers.forEach(clearTimeout);
     openTimers = [];
     clearTimeout(hideTimer);
-    if (active?.card) {
-      describedBy(active.link, active.card.id, false);
-      active.card.remove();
-    }
+    active?.undescribe?.();
+    active?.card?.remove();
+    status?.replaceChildren();
     active = null;
   }
 
@@ -185,7 +190,10 @@ export function init(options = {}) {
     // The card is placed on the page, so it scrolls with the link.
     card.style.setProperty("--x", `${left + scrollX}px`);
     card.style.setProperty("--y", `${top + scrollY}px`);
-    describedBy(link, card.id, true);
+    target.undescribe = describe(link, card);
+    if (target.speak) {
+      status?.replaceChildren(...spoken(ref, found.card));
+    }
   }
 
   const listeners = new AbortController();
@@ -193,18 +201,53 @@ export function init(options = {}) {
    * @template {keyof DocumentEventMap} K
    * @param {K} type
    * @param {(event: DocumentEventMap[K]) => void} listener
+   * @param {Document | ShadowRoot} [root]
    */
-  function on(type, listener) {
+  function on(type, listener, root = document) {
     // Capture, so that a site's stopPropagation() doesn't hide an event.
-    document.addEventListener(type, listener, {
+    root.addEventListener(type, /** @type {EventListener} */ (listener), {
       capture: true,
       passive: true,
       signal: listeners.signal,
     });
   }
 
+  /** @type {WeakSet<Document | ShadowRoot>} */
+  const watched = new WeakSet();
+  /**
+   * Listen for the events that tell where the reader is. When the pointer or focus
+   * moves within a shadow root, or something scrolls there, only that root gets the
+   * event. An event that crosses into it reaches both, which does no harm.
+   * @param {Document | ShadowRoot} root
+   */
+  function watch(root) {
+    if (watched.has(root)) {
+      return;
+    }
+    watched.add(root);
+    on("pointerover", onPointer, root);
+    // The pointer can also leave the window.
+    on("pointerout", closeSoon, root);
+    on("focusin", onFocus, root);
+    on("focusout", closeSoon, root);
+    on("scroll", onScroll, root);
+  }
+
+  /**
+   * The first event from a shadow root comes from outside it, so it gets here.
+   * @param {Event} event
+   */
+  function watchRootsOf(event) {
+    for (const target of event.composedPath()) {
+      if (target instanceof ShadowRoot) {
+        watch(target);
+      }
+    }
+  }
+
   /** @param {PointerEvent} event */
   function onPointer(event) {
+    watchRootsOf(event);
     const link = linkOf(event);
     // Moving within a link, such as onto code in its text, mustn't bring back a
     // card that the reader closed.
@@ -215,7 +258,38 @@ export function init(options = {}) {
     }
     closeSoon();
   }
-  on("pointerover", onPointer);
+
+  /** @param {FocusEvent} event */
+  function onFocus(event) {
+    watchRootsOf(event);
+    const link = linkOf(event);
+    // Not after a click, which would leave a card open.
+    if (!link?.matches(":focus-visible")) {
+      return;
+    }
+    openSoon(link);
+    if (active?.link === link && !active.card) {
+      active.speak = true;
+      // Screen readers notice only what changes in an element that's already there,
+      // so add it before the card opens.
+      status ??= statusElement();
+      if (!status.isConnected) {
+        document.body.append(status);
+      }
+    }
+  }
+
+  /**
+   * A card scrolls with the page, but not with a scrolling box inside it.
+   * @param {Event} event
+   */
+  function onScroll(event) {
+    if (active?.card && event.target instanceof Element && event.target.contains(active.link)) {
+      close();
+    }
+  }
+
+  watch(document);
   // The pointer may have reached a link before this script loaded.
   document.addEventListener("pointermove", onPointer, {
     capture: true,
@@ -223,16 +297,6 @@ export function init(options = {}) {
     passive: true,
     signal: listeners.signal,
   });
-  // The pointer can also leave the window.
-  on("pointerout", closeSoon);
-  on("focusin", (event) => {
-    const link = linkOf(event);
-    // Not after a click, which would leave a card open.
-    if (link?.matches(":focus-visible")) {
-      openSoon(link);
-    }
-  });
-  on("focusout", closeSoon);
   on("click", (event) => {
     if (active && linkOf(event) === active.link) {
       close();
@@ -246,15 +310,10 @@ export function init(options = {}) {
       close();
     }
   });
-  // A card scrolls with the page, but not with a scrolling box inside it.
-  on("scroll", (event) => {
-    if (active?.card && event.target instanceof Element && event.target.contains(active.link)) {
-      close();
-    }
-  });
 
   function destroy() {
     close();
+    status?.remove();
     listeners.abort();
     if (global[RUNNING] === destroy) {
       delete global[RUNNING];
@@ -265,18 +324,66 @@ export function init(options = {}) {
 }
 
 /**
- * Add an ID to a link's aria-describedby, or remove it. The site may have its
- * own IDs there.
+ * Make a card the description of its link, for screen readers. The site may have
+ * a description of its own, which stays.
  * @param {Element} link
- * @param {string} id
- * @param {boolean} add
+ * @param {Element} card
+ * @returns {() => void} Undo this.
  */
-function describedBy(link, id, add) {
-  const ids = (link.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-  const others = ids.filter((other) => other !== id);
-  const next = add ? [...others, id] : others;
-  if (next.length > 0) {
-    link.setAttribute("aria-describedby", next.join(" "));
+function describe(link, card) {
+  if (link.getRootNode() !== document) {
+    return describeInShadow(link, card);
+  }
+  setDescribedBy(link, [...describedBy(link), card.id]);
+  // The site may have changed its own IDs since.
+  return () =>
+    setDescribedBy(
+      link,
+      describedBy(link).filter((id) => id !== card.id),
+    );
+}
+
+/**
+ * The same, for a link in a shadow root. An ID there can't refer to the card,
+ * which is outside, but a reference to the element can.
+ * @param {Element} link
+ * @param {Element} card
+ * @returns {() => void}
+ */
+function describeInShadow(link, card) {
+  const ids = describedBy(link);
+  const elements = link.ariaDescribedByElements;
+  if (elements === undefined) {
+    // An older browser, so there's no description.
+    return () => {};
+  }
+  // This empties the attribute.
+  link.ariaDescribedByElements = [...(elements ?? []), card];
+  return () => {
+    if (describedBy(link).length > 0) {
+      // The site has changed it since.
+      return;
+    }
+    if (ids.length > 0) {
+      setDescribedBy(link, ids);
+    } else {
+      link.ariaDescribedByElements = elements;
+    }
+  };
+}
+
+/** @param {Element} link */
+function describedBy(link) {
+  return (link.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+}
+
+/**
+ * @param {Element} link
+ * @param {string[]} ids
+ */
+function setDescribedBy(link, ids) {
+  if (ids.length > 0) {
+    link.setAttribute("aria-describedby", ids.join(" "));
   } else {
     link.removeAttribute("aria-describedby");
   }

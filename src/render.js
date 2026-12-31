@@ -22,6 +22,16 @@ function element(tag, className, ...children) {
   return el;
 }
 
+/**
+ * Mark text that this script wrote as English, because the page can be in another
+ * language, and a screen reader would then mispronounce it.
+ * @param {HTMLElement} el
+ */
+function english(el) {
+  el.lang = "en";
+  return el;
+}
+
 /** @param {string} name */
 function icon(name) {
   const svg = document.createElementNS(SVG, "svg");
@@ -42,8 +52,15 @@ function icon(name) {
 export function render(ref, { card, checkedAt }, dark) {
   const info = cardText(card, checkedAt);
 
-  const facts = [card.author, info.date].filter((fact) => fact != null);
-  const meta = element("div", "meta", ...(facts.length > 0 ? [facts.join(" · ")] : []));
+  const state = element("span", `state ${card.state}`, icon(info.icon), info.label);
+  if (card.label === undefined) {
+    english(state);
+  }
+
+  const meta = element("div", "meta", ...(card.author ? [card.author] : []));
+  if (info.date) {
+    meta.append(...(card.author ? [" · "] : []), english(element("span", "date", info.date)));
+  }
   if (info.additions && info.deletions) {
     meta.append(
       " · ",
@@ -69,12 +86,7 @@ export function render(ref, { card, checkedAt }, dark) {
   const body = element(
     "div",
     "card",
-    element(
-      "div",
-      "header",
-      element("span", "ref", ref.label),
-      element("span", `state ${card.state}`, icon(info.icon), info.label),
-    ),
+    element("div", "header", element("span", "ref", ref.label), state),
     element(
       "div",
       "title",
@@ -83,8 +95,58 @@ export function render(ref, { card, checkedAt }, dark) {
     ...(meta.hasChildNodes() ? [meta] : []),
   );
   if (info.note) {
-    body.append(element("div", "note", info.note));
+    body.append(english(element("div", "note", info.note)));
   }
   root.append(body);
   return host;
+}
+
+/**
+ * What a screen reader says when a card opens, such as "Add a thing, Pull request
+ * status: Merged". It's short, because a reader who tabs through a page hears it
+ * for every link. The whole card is the link's description, for a reader who wants
+ * the rest.
+ * @param {import("./ref.js").Ref} ref
+ * @param {import("./card.js").Card} card
+ * @returns {(string | Node)[]}
+ */
+export function spoken({ service }, card) {
+  const title = titleParts(card.title).map(({ text }) => text);
+  const request = service === "gitlab" ? "Merge request" : "Pull request";
+  const status = `${card.type === "pr" ? request : "Issue"} status: `;
+  // The comma makes a screen reader pause. On its own, it could be read as a word.
+  return [
+    `${title.join("")}, `,
+    ...(card.label === undefined
+      ? [english(element("span", "", status + cardText(card, Date.now()).label))]
+      : [english(element("span", "", status)), card.label]),
+  ];
+}
+
+/**
+ * Build the element that screen readers read out when its text changes. It can't be
+ * seen, but it isn't hidden from them.
+ */
+export function statusElement() {
+  const el = document.createElement("link-hovercard-status");
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  const style = {
+    display: "block",
+    position: "fixed",
+    inset: "0 auto auto 0",
+    width: "1px",
+    height: "1px",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    overflow: "hidden",
+    "clip-path": "inset(50%)",
+    "white-space": "nowrap",
+  };
+  for (const [name, value] of Object.entries(style)) {
+    // The site's styles apply to this element.
+    el.style.setProperty(name, value, "important");
+  }
+  return el;
 }

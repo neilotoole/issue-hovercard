@@ -5,7 +5,8 @@ covers what works today, and what doesn't yet.
 
 ## What works
 
-- **Keyboard:** a card opens when a link gets keyboard focus, and closes when focus leaves.
+- **Keyboard:** a card opens when a link gets keyboard focus, and closes when focus leaves. In Safari,
+  Tab skips links unless you turn that on in its Advanced settings, so press Option+Tab instead.
 - **Closing a card:** press Escape. The focus or the pointer can stay where it is.
 - **Pointer:** a card stays open while the pointer is on it, so you can move onto it to read it.
 - **Text size:** the card grows if you set a larger font size in your browser.
@@ -13,18 +14,27 @@ covers what works today, and what doesn't yet.
   the light and dark cards. A site can change the colors, and is then responsible for the contrast.
 - **Color:** each state has a name and an icon, and line counts have a plus or minus sign, so nothing
   depends on color alone.
-- **Screen readers:** the card is a tooltip, and is the link's description while it's open.
+- **High contrast:** in a high contrast mode, such as a Windows contrast theme, the card uses that
+  mode's colors.
+- **Screen readers:** when a card opens on keyboard focus, its title and status are read out after
+  the link, such as "Add a thing, Pull request status: Merged". The whole card is the link's
+  description while it's open, for the author, date and the rest. For a link inside a shadow root,
+  the description needs a browser with
+  [`ariaDescribedByElements`](https://developer.mozilla.org/en-US/docs/Web/API/Element/ariaDescribedByElements),
+  which current versions of the major browsers have.
+- **Language:** the card's own words are always in English, and are marked as English, so that a screen
+  reader can pronounce them on a page in another language.
+
+The tests check most of this in Chromium, Firefox and WebKit, and run
+[axe](https://github.com/dequelabs/axe-core) on every kind of card.
 
 ## Known limits
 
-- **Screen readers may not read a card by themselves.** It opens at least 0.3 seconds after the link
-  gets focus, when a screen reader may already have read the link. This hasn't been tested with screen
-  readers yet.
-- **A link inside a shadow root has no description** for screen readers, though its card is shown.
-- **Cards are always in English,** except for titles and some of Jira's status names. They aren't marked
-  as English, so on a page in another language, a screen reader may mispronounce them.
+- **Only VoiceOver has been tried,** in Safari on a Mac. Cards haven't been tested with NVDA, JAWS or
+  other screen readers yet.
+- **Titles have no language of their own,** because the script doesn't know it. A screen reader takes
+  them to be in the page's language. The same goes for a site's own status names, such as Jira's.
 - **There are no cards on touch screens,** because a tap follows the link.
-- **High contrast modes,** such as Windows contrast themes, haven't been tested.
 
 If you run a site, don't rely on a card for anything that readers need to know. Say it on the page too.
 

@@ -1,7 +1,7 @@
 {
-  "name": "issue-hovercard",
-  "version": "0.0.1",
-  "description": "Hover over a link to an issue or pull request to see its title and status. Works with GitHub, GitLab, Gitea, Bitbucket and Jira. One script tag, no dependencies.",
+  "name": "link-hovercard",
+  "version": "0.0.2",
+  "description": "Hover over a link to an issue or pull request to see its title and status. Works with GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira. One script tag, no dependencies.",
   "keywords": [
     "github",
     "gitlab",
@@ -11,6 +11,7 @@
     "jira",
     "hovercard",
     "issue",
+    "issue-tracker",
     "pull-request",
     "link-preview",
     "tooltip",
@@ -19,10 +20,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/neilotoole/issue-hovercard.git"
+    "url": "git+https://github.com/neilotoole/link-hovercard.git"
   },
-  "homepage": "https://github.com/neilotoole/issue-hovercard#readme",
-  "bugs": "https://github.com/neilotoole/issue-hovercard/issues",
+  "homepage": "https://github.com/neilotoole/link-hovercard#readme",
+  "bugs": "https://github.com/neilotoole/link-hovercard/issues",
   "type": "module",
   "exports": {
     ".": {
@@ -35,10 +36,10 @@
     }
   },
   "types": "./dist/types/index.d.ts",
-  "jsdelivr": "./dist/issue-hovercard.js",
-  "unpkg": "./dist/issue-hovercard.js",
+  "jsdelivr": "./dist/link-hovercard.js",
+  "unpkg": "./dist/link-hovercard.js",
   "bin": {
-    "issue-hovercard": "bin/issue-hovercard.js"
+    "link-hovercard": "bin/link-hovercard.js"
   },
   "files": [
     "bin",
@@ -47,14 +48,14 @@
   ],
   "sideEffects": [
     "./src/index.js",
-    "./dist/issue-hovercard.js"
+    "./dist/link-hovercard.js"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "npm run build:js && npm run build:types",
-    "build:js": "esbuild src/index.js --bundle --minify --format=esm --target=es2022 --outfile=dist/issue-hovercard.js",
+    "build": "rm -rf dist && npm run build:js && npm run build:types",
+    "build:js": "esbuild src/index.js --bundle --minify --format=esm --target=es2022 --outfile=dist/link-hovercard.js",
     "build:types": "tsc --noEmit false --emitDeclarationOnly --outDir dist/types",
     "check": "biome check . && tsc",
     "fmt": "biome check --write .",

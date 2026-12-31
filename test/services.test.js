@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isCard } from "../src/card.js";
 import { parseRef } from "../src/ref.js";
-import { fromBitbucket, fromGitHub, fromGitLab, fromJira, TRACKERS } from "../src/trackers.js";
+import { fromBitbucket, fromGitHub, fromGitLab, fromJira, SERVICES } from "../src/services.js";
 
 const created = "2026-01-01T00:00:00Z";
 const closed = "2026-01-02T00:00:00Z";
@@ -16,7 +16,7 @@ function sumUp(cards) {
   });
 }
 
-test("each tracker has an API URL", () => {
+test("each service has an API URL", () => {
   for (const [link, api] of [
     ["https://github.com/a/b/issues/1", "https://api.github.com/repos/a/b/issues/1"],
     ["https://github.com/a/b/pull/1", "https://api.github.com/repos/a/b/pulls/1"],
@@ -36,7 +36,7 @@ test("each tracker has an API URL", () => {
     ],
   ]) {
     const ref = parseRef(link);
-    assert.equal(TRACKERS[ref.tracker].url(ref), api);
+    assert.equal(SERVICES[ref.service].url(ref), api);
   }
 });
 

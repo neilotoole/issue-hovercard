@@ -32,7 +32,7 @@ test("cardText says so when an open item's status is old", () => {
   assert.equal(cardText(card, now - 2 * DAY, now).note, null);
 });
 
-test("cardText uses a tracker's own label, and leaves out a missing date", () => {
+test("cardText uses a service's own label, and leaves out a missing date", () => {
   const jira = { type: "issue", state: "done", label: "Resolved", title: "t" };
   assert.ok(isCard(jira));
   const { label, icon, date } = cardText(jira, now, now);

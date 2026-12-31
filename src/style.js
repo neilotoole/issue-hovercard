@@ -1,17 +1,17 @@
 // The card's styles. They're in a shadow root, so the site's styles don't change
 // the card, and the card's don't change the site. A site can set the
-// --issue-hovercard-* properties. The card uses the font of the page.
+// --link-hovercard-* properties. The card uses the font of the page.
 //
 // Sizes are in px, because a site can set its own rem.
 export const CSS = `
 :host {
-  --bg: var(--issue-hovercard-bg, #fff);
-  --border: var(--issue-hovercard-border, #d1d9e0);
-  --text: var(--issue-hovercard-text, #1f2328);
-  --muted: var(--issue-hovercard-muted, #59636e);
-  --open: var(--issue-hovercard-open, #1a7f37);
-  --merged: var(--issue-hovercard-merged, #8250df);
-  --closed: var(--issue-hovercard-closed, #cf222e);
+  --bg: var(--link-hovercard-bg, #fff);
+  --border: var(--link-hovercard-border, #d1d9e0);
+  --text: var(--link-hovercard-text, #1f2328);
+  --muted: var(--link-hovercard-muted, #59636e);
+  --open: var(--link-hovercard-open, #1a7f37);
+  --merged: var(--link-hovercard-merged, #8250df);
+  --closed: var(--link-hovercard-closed, #cf222e);
 
   /* A site's reset, such as "* { margin: 0 }", applies to this element, but not
      to the ones inside it. In a shadow root, !important beats the site's styles. */
@@ -49,13 +49,13 @@ export const CSS = `
 }
 
 :host([data-theme="dark"]) {
-  --bg: var(--issue-hovercard-bg, #161b22);
-  --border: var(--issue-hovercard-border, #3d444d);
-  --text: var(--issue-hovercard-text, #f0f6fc);
-  --muted: var(--issue-hovercard-muted, #9198a1);
-  --open: var(--issue-hovercard-open, #3fb950);
-  --merged: var(--issue-hovercard-merged, #ab7df8);
-  --closed: var(--issue-hovercard-closed, #f85149);
+  --bg: var(--link-hovercard-bg, #161b22);
+  --border: var(--link-hovercard-border, #3d444d);
+  --text: var(--link-hovercard-text, #f0f6fc);
+  --muted: var(--link-hovercard-muted, #9198a1);
+  --open: var(--link-hovercard-open, #3fb950);
+  --merged: var(--link-hovercard-merged, #ab7df8);
+  --closed: var(--link-hovercard-closed, #f85149);
 }
 
 .header {

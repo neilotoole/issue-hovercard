@@ -1,4 +1,4 @@
-// How to ask each tracker about an item, without signing in. The browser script
+// How to ask each service about an item, without signing in. The browser script
 // and the data collector (src/collect.js) share this file.
 
 /** @typedef {import("./card.js").Card} Card */
@@ -7,7 +7,7 @@
 const TIMEOUT_MS = 8000;
 
 /**
- * @typedef {object} TrackerInfo
+ * @typedef {object} ServiceInfo
  * @property {(ref: Ref) => string} url Its API's URL for an item.
  * @property {(item: any) => Card} toCard
  * @property {string} [accept]
@@ -15,8 +15,8 @@ const TIMEOUT_MS = 8000;
  *   pages, so only the collector can use it.
  */
 
-/** @type {Record<import("./ref.js").Tracker, TrackerInfo>} */
-export const TRACKERS = {
+/** @type {Record<import("./ref.js").Service, ServiceInfo>} */
+export const SERVICES = {
   github: {
     // Only the pulls API has a PR's line counts.
     url: ({ project, id, type }) =>
@@ -50,34 +50,34 @@ export const TRACKERS = {
 };
 
 /**
- * Ask a tracker about an item.
+ * Ask a service about an item.
  * @param {Ref} ref
  * @param {Record<string, string>} [headers]
  */
 export function ask(ref, headers) {
-  const { url, accept = "application/json" } = TRACKERS[ref.tracker];
+  const { url, accept = "application/json" } = SERVICES[ref.service];
   return fetch(url(ref), {
     headers: { Accept: accept, ...headers },
     credentials: "omit",
-    // The tracker doesn't need to know which page the reader is on.
+    // The service doesn't need to know which page the reader is on.
     referrerPolicy: "no-referrer",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 }
 
 /**
- * Read a tracker's answer.
+ * Read a service's answer.
  * @param {Ref} ref
  * @param {Response} res
  * @returns {Promise<Card | null | undefined>} Null if the item isn't available to
- *   everyone, or undefined if the tracker didn't say.
+ *   everyone, or undefined if the service didn't say.
  */
-export async function readCard({ tracker }, res) {
+export async function readCard({ service }, res) {
   if (res.ok) {
-    return TRACKERS[tracker].toCard(await res.json());
+    return SERVICES[service].toCard(await res.json());
   }
   // GitHub also uses 403 for its rate limit.
-  const refused = (res.status === 401 || res.status === 403) && tracker !== "github";
+  const refused = (res.status === 401 || res.status === 403) && service !== "github";
   return refused || res.status === 404 || res.status === 410 ? null : undefined;
 }
 

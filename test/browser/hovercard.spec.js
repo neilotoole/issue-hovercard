@@ -7,8 +7,8 @@ import { expect, test } from "@playwright/test";
 
 const SITE = "http://site.test";
 const ROOT = new URL("../../", import.meta.url);
-const CARD = "issue-hovercard";
-const DROP_IN = '<script type="module" src="/dist/issue-hovercard.js"></script>';
+const CARD = "link-hovercard";
+const DROP_IN = '<script type="module" src="/dist/link-hovercard.js"></script>';
 const LINKS = `
   <p style="margin: 200px 300px 0">
     See <a id="issue" href="https://github.com/a/b/issues/1">#1</a> and
@@ -94,7 +94,7 @@ test("the script tag alone shows a card on hover", async ({ page }) => {
   expect(requests).toHaveLength(1);
 });
 
-test("links to other trackers have cards", async ({ page }) => {
+test("links to other services have cards", async ({ page }) => {
   const asked = [];
   await openPage(
     page,
@@ -166,7 +166,7 @@ test("a link that the pointer only passes over isn't looked up", async ({ page }
 test("a link that the pointer reached before the script loaded has a card", async ({ page }) => {
   await openPage(page, LINKS);
   await page.hover("#issue");
-  await page.addScriptTag({ type: "module", url: "/dist/issue-hovercard.js" });
+  await page.addScriptTag({ type: "module", url: "/dist/link-hovercard.js" });
   const { x, y } = await page.locator("#issue").boundingBox();
   await page.mouse.move(x + 3, y + 5);
   await expect(page.locator(CARD)).toBeVisible();
@@ -187,7 +187,7 @@ test("keyboard focus shows a card, and Escape closes it", async ({ page, browser
   await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(page.locator("#issue")).toBeFocused();
   await expect(page.locator(CARD)).toBeVisible();
-  await expect(page.locator("#issue")).toHaveAttribute("aria-describedby", "mine issue-hovercard");
+  await expect(page.locator("#issue")).toHaveAttribute("aria-describedby", "mine link-hovercard");
   await expect(page.locator("#issue")).toHaveAccessibleDescription(/Fix parse/);
   await page.keyboard.press("Escape");
   await expect(page.locator(CARD)).toHaveCount(0);
@@ -265,7 +265,7 @@ test("the site's styles don't change the card, but its properties do", async ({ 
     `<style>
       * { margin: 40px; padding: 0; border: 0; color: red; max-width: 50px; position: static }
       div, span, code { display: none !important }
-      :root { --issue-hovercard-bg: rgb(1, 2, 3) }
+      :root { --link-hovercard-bg: rgb(1, 2, 3) }
     </style>${LINKS}${DROP_IN}`,
   );
   await page.hover("#issue");

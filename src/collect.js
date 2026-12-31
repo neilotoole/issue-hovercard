@@ -5,19 +5,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { isCard } from "./card.js";
 import { parseRef } from "./ref.js";
-import { ask, readCard } from "./trackers.js";
+import { ask, readCard } from "./services.js";
 
 /** @typedef {import("./card.js").Card} Card */
 /** @typedef {import("./ref.js").Ref} Ref */
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
 const TIMEOUT_MS = 30_000;
-const USER_AGENT = "issue-hovercard";
+const USER_AGENT = "link-hovercard";
 // Without a language, Jira can name an item's status in any language it knows.
 const HEADERS = { "User-Agent": USER_AGENT, "Accept-Language": "en" };
 // GitHub can time out on a query for too many items.
 const BATCH_SIZE = 100;
-// How many items to look up at once on other trackers, which have no batches.
+// How many items to look up at once on other services, which have no batches.
 const CONCURRENCY = 4;
 const TEXT_FILE = /\.(adoc|astro|htm|html|ipynb|md|mdx|markdown|rst|txt)$/i;
 const SKIP_DIRS = new Set([".git", "node_modules"]);
@@ -75,7 +75,7 @@ export function collectRefs(paths, options) {
   const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
   return [...refs.values()].sort(
     (a, b) =>
-      order(a.tracker, b.tracker) ||
+      order(a.service, b.service) ||
       order(a.host, b.host) ||
       order(a.project, b.project) ||
       order(a.id, b.id),
@@ -181,8 +181,8 @@ async function lookUpGitHub(refs, { token, includePrivate }) {
 }
 
 /**
- * Look up items on other trackers, without signing in, so only public items have
- * cards. An item is left out if its tracker doesn't answer: one site that's down
+ * Look up items on other services, without signing in, so only public items have
+ * cards. An item is left out if its service doesn't answer: one site that's down
  * shouldn't stop the others' cards from being updated.
  * @param {Ref[]} refs
  * @returns {Promise<Record<string, Card | null>>}
@@ -225,10 +225,10 @@ export async function collect(paths, { token, includePrivate, giteaHosts }) {
   }
   const [github, others] = await Promise.all([
     lookUpGitHub(
-      refs.filter(({ tracker }) => tracker === "github"),
+      refs.filter(({ service }) => service === "github"),
       { token, includePrivate },
     ),
-    lookUpOthers(refs.filter(({ tracker }) => tracker !== "github")),
+    lookUpOthers(refs.filter(({ service }) => service !== "github")),
   ]);
   const found = { ...github, ...others };
   if (!Object.values(found).some(Boolean)) {

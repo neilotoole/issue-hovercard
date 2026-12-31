@@ -25,7 +25,7 @@ later. A card also opens on keyboard focus. There are no cards on touch screens.
 shown for any reason, the link works as usual.
 
 Links to Jira also need a [data file](#use-your-own-data-file), because Jira doesn't answer requests
-from other websites' pages. See [Supported links](#supported-links) for the details of each service.
+from other websites' pages. See [Supported services](#supported-services) for the details of each one.
 
 ## What to know about live lookups
 
@@ -37,8 +37,8 @@ first points at a link. It remembers the answer until they leave the page.
   no new cards until it resets. Other services have limits of their own.
 - **GitHub, or the other service, sees the reader's IP address** and your site's domain, but no cookies
   and not which page the reader is on.
-- **Don't add an access token to your page** to get around a limit. Anyone could copy it and use it. See
-  [Security](#security).
+- **Don't get around the limits by putting an access token in your site's code.** Every reader could
+  see it. [Here's why that matters](#keep-access-tokens-out-of-your-sites-code).
 
 If any of that is a problem, use the options below.
 
@@ -74,7 +74,7 @@ Each source is one of these:
 - A function that gets a reference to an item, and returns a card or a promise of one. A reference is
   such as `{ service: "gitlab", host: "gitlab.com", project: "a/b", id: "1", type: "issue" }`. For
   Jira, `id` is such as `ABC-1`. This is the way to show private items, from your own backend,
-  which has to [check who's asking](#security).
+  which has to [check who's asking](#know-who-can-see-private-titles).
 
 If a source fails or returns `undefined`, the next one is tried. If it returns `null`, there's no card.
 
@@ -235,29 +235,51 @@ GitHub release doesn't work, because GitHub doesn't let other websites' pages re
 
 ## Security
 
-- **Don't put an access token in your page,** for example to get around GitHub's limit or to show
-  private items. Everything in a page's code is visible to anyone who opens it, so they could copy the
-  token and use it as you. Depending on the token, they could read your private repos, or even change
-  them. This script never needs one. Use a [data file](#use-your-own-data-file) instead: its token stays
-  in your CI job.
+### Keep access tokens out of your site's code
+
+An access token, such as a GitHub personal access token, works like a password. This script never asks
+for one. But you might think of using one in your own [source](#sources) function, to get past GitHub's
+limit or to show private items:
+
+```js
+// Don't do this. Anyone who visits your site can copy the token.
+const headers = { Authorization: "Bearer ghp_yourSecretToken" };
+init({ sources: [(ref) => lookUp(ref, headers)] });
+```
+
+That code runs in your readers' browsers, so it's sent to every one of them, token included. Anyone can
+find the token there and use it as you: to read your private repos or, depending on the token, to change
+them.
+
+Use a [data file](#use-your-own-data-file) instead. The job that writes it uses a token, but the token
+stays in the job, and isn't in the file.
+
+### Know who can see private titles
+
 - **Anyone who can load a data file can read every title in it,** including private ones if you set
   `include-private`. If readers have to sign in to see your page, make sure that they have to for the
   file too.
-- **If you write your own [source](#sources) function for private items,** your backend has to check that
-  the reader is allowed to see each one. The script can't do that.
+- **If your source function gets private items from your own backend,** the backend has to check that the
+  reader is allowed to see each one. The script can't do that.
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+### Report a vulnerability
 
-## Supported links
+See [SECURITY.md](SECURITY.md).
 
-Links to public issues, and to pull or merge requests, have cards:
+## Supported services
 
-- **GitHub:** github.com, but not GitHub Enterprise Server.
-- **GitLab:** gitlab.com and self-hosted sites, unless GitLab is in a subdirectory of its host.
-- **Gitea and Forgejo:** Codeberg and gitea.com. For any other site, set [`giteaHosts`](#options).
-- **Bitbucket:** PRs on bitbucket.org, but not Bitbucket Data Center. Bitbucket doesn't say when a PR
-  was merged or declined, so those cards have no date.
-- **Jira:** any site, with a [data file](#use-your-own-data-file).
+Links to public issues, and to pull or merge requests, have cards on these services:
+
+- **[GitHub](https://github.com):** github.com, but not GitHub Enterprise Server.
+- **[GitLab](https://about.gitlab.com):** gitlab.com and self-hosted sites, unless GitLab is in a
+  subdirectory of its host.
+- **[Gitea](https://about.gitea.com) and [Forgejo](https://forgejo.org):**
+  [Codeberg](https://codeberg.org) and [gitea.com](https://gitea.com). For any other site, set
+  [`giteaHosts`](#options).
+- **[Bitbucket](https://bitbucket.org):** PRs on bitbucket.org, but not Bitbucket Data Center.
+  Bitbucket doesn't say when a PR was merged or declined, so those cards have no date.
+- **[Jira](https://www.atlassian.com/software/jira):** any site, with a
+  [data file](#use-your-own-data-file).
 
 Some self-hosted sites don't answer requests from other websites' pages, in some or all browsers. Links
 to them need a data file too.

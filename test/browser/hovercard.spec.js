@@ -629,15 +629,15 @@ test("a card that opens on keyboard focus is read out, but not on hover", async 
   await expect(card).toContainText("#1");
   await expect(status).toHaveRole("status");
   await expect(status).toHaveAttribute("aria-live", "polite");
-  const first = "Fix parse & <b>bold</b>, Open";
+  const first = "Fix parse & <b>bold</b>, Issue status: Open";
   await expect(status).toHaveText(first);
-  await expect(status.locator('[lang="en"]')).toHaveText(["Open"]);
+  await expect(status.locator('[lang="en"]')).toHaveText(["Issue status: Open"]);
   // It's only for screen readers.
   const { width, height } = await status.boundingBox();
   expect(width * height).toBeLessThanOrEqual(1);
 
   await page.keyboard.press(tab);
-  const second = "Add a thing, Merged";
+  const second = "Add a thing, Pull request status: Merged";
   await expect(status).toHaveText(second);
   await page.keyboard.press("Escape");
   await expect(status).toBeEmpty();
@@ -646,4 +646,33 @@ test("a card that opens on keyboard focus is read out, but not on hover", async 
     first,
     second,
   ]);
+});
+
+test("what's read out uses the service's own words", async ({ page }) => {
+  const card = { type: "pr", state: "open", title: "Un titre" };
+  await openPage(
+    page,
+    `<a id="gitlab" href="https://gitlab.com/g/p/-/merge_requests/3">!3</a>
+    <a id="jira" href="https://jira.example/browse/ABC-5">ABC-5</a>
+    ${core('{ sources: ["/cards.json"] }')}`,
+    {
+      files: {
+        "/cards.json": {
+          version: 1,
+          cards: {
+            "gitlab.com/g/p!3": card,
+            "jira.example/abc-5": { ...card, type: "issue", label: "En cours" },
+          },
+        },
+      },
+    },
+  );
+  const status = page.locator("link-hovercard-status");
+  // After a key press, focus from a script counts as keyboard focus.
+  await page.keyboard.press("Shift");
+  await page.focus("#gitlab");
+  await expect(status).toHaveText("Un titre, Merge request status: Open");
+  await page.focus("#jira");
+  await expect(status).toHaveText("Un titre, Issue status: En cours");
+  await expect(status.locator('[lang="en"]')).toHaveText("Issue status:");
 });

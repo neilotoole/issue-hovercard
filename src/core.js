@@ -192,7 +192,7 @@ export function init(options = {}) {
     card.style.setProperty("--y", `${top + scrollY}px`);
     target.undescribe = describe(link, card);
     if (target.speak) {
-      status?.replaceChildren(...spoken(found.card));
+      status?.replaceChildren(...spoken(ref, found.card));
     }
   }
 

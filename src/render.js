@@ -102,17 +102,25 @@ export function render(ref, { card, checkedAt }, dark) {
 }
 
 /**
- * What a screen reader says when a card opens. It's short, because a reader who
- * tabs through a page hears it for every link. The whole card is the link's
- * description, for a reader who wants the rest.
+ * What a screen reader says when a card opens, such as "Add a thing, Pull request
+ * status: Merged". It's short, because a reader who tabs through a page hears it
+ * for every link. The whole card is the link's description, for a reader who wants
+ * the rest.
+ * @param {import("./ref.js").Ref} ref
  * @param {import("./card.js").Card} card
  * @returns {(string | Node)[]}
  */
-export function spoken(card) {
+export function spoken({ service }, card) {
   const title = titleParts(card.title).map(({ text }) => text);
-  const label = card.label ?? english(element("span", "", cardText(card, Date.now()).label));
-  // The comma makes a screen reader pause.
-  return [title.join(""), ", ", label];
+  const request = service === "gitlab" ? "Merge request" : "Pull request";
+  const status = `${card.type === "pr" ? request : "Issue"} status: `;
+  // The comma makes a screen reader pause. On its own, it could be read as a word.
+  return [
+    `${title.join("")}, `,
+    ...(card.label === undefined
+      ? [english(element("span", "", status + cardText(card, Date.now()).label))]
+      : [english(element("span", "", status)), card.label]),
+  ];
 }
 
 /**

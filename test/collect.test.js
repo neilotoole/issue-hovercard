@@ -197,6 +197,84 @@ test("the command checks its arguments", () => {
   assert.equal(noToken.status, 1);
 });
 
+test("the Action writes the file to its out input", () => {
+  const repo = fs.mkdtempSync(path.join(dir, "out-"));
+  // Stand in for Node, and write the arguments instead of cards.
+  const bin = path.join(repo, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "node"), '#!/bin/sh\necho "$*" >args\n', { mode: 0o755 });
+  const collectTo = (out) => {
+    const output = path.join(repo, "output");
+    fs.writeFileSync(output, "");
+    const { status, stderr } = spawnSync("bash", [path.join(root, "action/collect.sh")], {
+      cwd: repo,
+      encoding: "utf8",
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        GITHUB_ACTION_PATH: root,
+        GITHUB_OUTPUT: output,
+        RUNNER_TEMP: "/runner/temp",
+        INPUT_PATHS: "docs",
+        INPUT_OUT: out,
+        INPUT_GITEA_HOSTS: "",
+        INPUT_INCLUDE_PRIVATE: "false",
+      },
+    });
+    assert.equal(status, 0, stderr);
+    const file = fs
+      .readFileSync(output, "utf8")
+      .trim()
+      .replace(/^file=/, "");
+    assert.ok(fs.readFileSync(path.join(repo, "args"), "utf8").includes(`--out ${file} `));
+    return file;
+  };
+  assert.equal(collectTo(""), "/runner/temp/link-cards.json");
+  assert.equal(collectTo("/a/b.json"), "/a/b.json");
+  assert.equal(collectTo("public/b.json"), path.join(fs.realpathSync(repo), "public/b.json"));
+});
+
+test("check.sh refuses private titles on a public branch", () => {
+  const repo = fs.mkdtempSync(path.join(dir, "check-"));
+  const bin = path.join(repo, "bin");
+  fs.mkdirSync(bin);
+  // Stand in for curl: record the URL, and answer with $STATUS.
+  const curl = '#!/bin/sh\nfor url; do :; done\necho "$url" >>urls\nprintf %s "$STATUS"\n';
+  fs.writeFileSync(path.join(bin, "curl"), curl, { mode: 0o755 });
+  execFileSync("git", ["init", "-q"], { cwd: repo });
+  execFileSync("git", ["remote", "add", "origin", "x"], { cwd: repo });
+  const urls = path.join(repo, "urls");
+  const check = (origin, answer) => {
+    fs.rmSync(urls, { force: true });
+    execFileSync("git", ["remote", "set-url", "origin", origin], { cwd: repo });
+    return spawnSync("bash", [path.join(root, "action/check.sh")], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STATUS: answer },
+    });
+  };
+  for (const [origin, asked] of [
+    ["https://github.com/a/b", "a/b"],
+    ["https://github.com/a/b.git", "a/b.git"],
+    ["https://x-access-token:secret@github.com/a/b", "a/b"],
+    ["git@github.com:a/b.git", "a/b.git"],
+  ]) {
+    assert.equal(check(origin, "401").status, 0, origin);
+    const url = `https://github.com/${asked}/info/refs?service=git-upload-pack`;
+    assert.equal(fs.readFileSync(urls, "utf8").trim(), url);
+    const { status, stderr } = check(origin, "200");
+    assert.equal(status, 1, origin);
+    assert.match(stderr, /private titles on a public branch/);
+  }
+  // If it can't tell, it refuses.
+  for (const answer of ["000", "500", ""]) {
+    const { status, stderr } = check("https://github.com/a/b", answer);
+    assert.equal(status, 1);
+    assert.match(stderr, /couldn't tell/);
+  }
+  assert.equal(check("https://notgithub.com/a/b", "401").status, 1);
+  assert.ok(!fs.existsSync(urls));
+});
+
 test("publish.sh replaces only a branch that it made", () => {
   const git = (...args) => execFileSync("git", args, { cwd: work, encoding: "utf8" }).trim();
   const remote = path.join(dir, "remote.git");

@@ -61,3 +61,23 @@ jobs:
       - run: jq -e '.version == 1 and ([.cards[] | select(.)] | length >= 6)' "${FILE}"
         env:
           FILE: ${{ steps.data.outputs.file }}
+      - id: out
+        uses: ./
+        with:
+          paths: demo
+          out: public/cards/link-cards.json
+      - run: test "${FILE}" = "${PWD}/public/cards/link-cards.json" && jq -e .cards "${FILE}"
+        env:
+          FILE: ${{ steps.out.outputs.file }}
+      # This repo is public, so this must stop before it looks anything up.
+      - id: private
+        continue-on-error: true
+        uses: ./
+        with:
+          paths: demo
+          branch: link-cards
+          include-private: true
+      - run: test "${OUTCOME}" = failure && test -z "${FILE}"
+        env:
+          OUTCOME: ${{ steps.private.outcome }}
+          FILE: ${{ steps.private.outputs.file }}

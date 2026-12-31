@@ -18,7 +18,11 @@ while IFS= read -r line; do
   fi
 done <<<"${INPUT_PATHS}"
 
-file="${RUNNER_TEMP}/link-cards.json"
+file="${INPUT_OUT:-${RUNNER_TEMP}/link-cards.json}"
+if [[ "${file}" != /* && "${file}" != [A-Za-z]:* ]]; then
+  # A later step can run in another directory.
+  file="${PWD}/${file}"
+fi
 node "${GITHUB_ACTION_PATH}/bin/link-hovercard.js" --out "${file}" ${args[@]+"${args[@]}"} \
   -- ${paths[@]+"${paths[@]}"}
 echo "file=${file}" >>"${GITHUB_OUTPUT}"

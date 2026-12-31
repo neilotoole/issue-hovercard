@@ -9,6 +9,11 @@ inputs:
   paths:
     description: The files and directories to search for links, one per line.
     required: true
+  out:
+    description: >-
+      Where to write the file, such as public/link-cards.json. By default, it's in a
+      temporary directory.
+    default: ""
   branch:
     description: >-
       Publish the data as link-cards.json on this branch, replacing the branch's
@@ -22,7 +27,8 @@ inputs:
   include-private:
     description: >-
       Set to "true" to include items in GitHub repos that aren't public. Anyone who can
-      read the file can then read their titles.
+      read the file can then read their titles, so this can't be used with "branch" in
+      a public repo.
     default: "false"
   token:
     description: The token to look up items on GitHub with. It isn't sent to other services.
@@ -36,11 +42,15 @@ outputs:
 runs:
   using: composite
   steps:
+    - if: inputs.branch != '' && inputs.include-private == 'true'
+      shell: bash
+      run: '"${GITHUB_ACTION_PATH}/action/check.sh"'
     - id: collect
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.token }}
         INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_OUT: ${{ inputs.out }}
         INPUT_GITEA_HOSTS: ${{ inputs.gitea-hosts }}
         INPUT_INCLUDE_PRIVATE: ${{ inputs.include-private }}
       run: '"${GITHUB_ACTION_PATH}/action/collect.sh"'

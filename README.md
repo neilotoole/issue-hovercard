@@ -14,7 +14,7 @@ Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.2"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.3"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -44,7 +44,7 @@ To set options, use `link-hovercard/core`, which doesn't start by itself:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.2/src/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.3/src/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -137,7 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.2
+      - uses: neilotoole/link-hovercard@v0.0.3
         with:
           paths: docs
           branch: link-cards
@@ -146,19 +146,29 @@ jobs:
 | Input             | Default            | Description                                                                             |
 | ----------------- | ------------------ | --------------------------------------------------------------------------------------- |
 | `paths`           | Required           | The files and directories to search for links, one per line.                            |
+| `out`             | A temporary file   | Where to write the file, such as `public/link-cards.json`.                              |
 | `branch`          | None               | Publish the data as `link-cards.json` on this branch, which must be only for this file. |
 | `gitea-hosts`     | None               | Hosts that run Gitea or Forgejo, one per line.                                          |
 | `include-private` | `false`            | Include items in GitHub repos that aren't public.                                       |
 | `token`           | The workflow's own | The token to look up items on GitHub with. It isn't sent to other services.             |
 
-The `file` output is the path of the JSON file, if you'd rather publish it another way.
+The `file` output is the full path of the JSON file.
 
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal
 > GitHub repos are left out unless you set `include-private`. Other services are asked without signing
 > in, so their private items are always left out.
+>
+> With `include-private`, the Action refuses to publish on a branch of a public repo.
 
-Then serve the file from your own site. For example, on Netlify, add this to `_redirects`:
+### Where to put the file
+
+The file can be anywhere that your readers' browsers can load it from.
+
+#### On a branch
+
+The workflow above does this, and needs nothing but GitHub. Serve the file from your own site if you
+can. For example, on Netlify, add this to `_redirects`:
 
 ```text
 /link-cards.json https://raw.githubusercontent.com/OWNER/REPO/link-cards/link-cards.json 200
@@ -167,13 +177,51 @@ Then serve the file from your own site. For example, on Netlify, add this to `_r
 If your host can't do that, use the `raw.githubusercontent.com` URL as the source. Readers' browsers
 then contact GitHub, but the limit of 60 an hour doesn't apply.
 
-You can also write the file when you build your site, on GitLab CI or anywhere else with Node:
+Neither works if the repo is private, so use one of the other ways.
+
+#### In your site's build
+
+Write the file to your site's directory of static files, before the step that builds the site. The
+cards are then as old as the last build.
+
+```yaml
+- uses: neilotoole/link-hovercard@v0.0.3
+  with:
+    paths: docs
+    out: public/link-cards.json
+```
+
+On GitLab CI, or anywhere else with Node, run the command instead. `GITHUB_TOKEN` is needed only if you
+link to GitHub.
 
 ```bash
 GITHUB_TOKEN=... npx link-hovercard --out public/link-cards.json docs
 ```
 
-`GITHUB_TOKEN` is needed only if you link to GitHub.
+#### On S3, or anywhere else
+
+Upload the `file` output in a later step. For S3, after a step that
+[signs in to AWS](https://github.com/aws-actions/configure-aws-credentials):
+
+```yaml
+- id: cards
+  uses: neilotoole/link-hovercard@v0.0.3
+  with:
+    paths: docs
+- run: aws s3 cp "$FILE" s3://my-bucket/link-cards.json --cache-control max-age=300
+  env:
+    FILE: ${{ steps.cards.outputs.file }}
+```
+
+Everyone must be able to read the file. If it isn't on the same domain as your site, the bucket also
+needs a CORS rule that allows your site:
+
+```json
+[{ "AllowedOrigins": ["https://example.com"], "AllowedMethods": ["GET"] }]
+```
+
+For Cloudflare R2 and other services that work like S3, add `--endpoint-url`. A file attached to a
+GitHub release doesn't work, because GitHub doesn't let other websites' pages read it.
 
 ## Supported links
 

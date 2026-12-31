@@ -1,15 +1,16 @@
 # link-hovercard
 
-Hover over a link to an issue or pull request, and see what it's about. Works with GitHub, GitLab,
-Gitea, Forgejo, Bitbucket and Jira.
+A small JavaScript widget for web pages. When a reader points at a link to an issue or pull request, a
+card shows its title, status and author, so they don't have to leave the page.
 
 ![A card for a merged GitHub pull request, in light and dark](https://raw.githubusercontent.com/neilotoole/link-hovercard/master/demo/card.png)
 
-It works on any website, with one script tag and no dependencies.
-[Try the demo](https://neilotoole.github.io/link-hovercard/demo/).
+To use it on your site, just add one script tag. There are no dependencies, and there's nothing to
+build. It works with GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
+**[Try the demo](https://neilotoole.github.io/link-hovercard/demo/)**
 
-It was created for [sq.io](https://sq.io), the website of [`sq`](https://github.com/neilotoole/sq), a
-command-line tool for working with data.
+This widget was originally created for [sq.io](https://sq.io), the website of the
+[`sq`](https://github.com/neilotoole/sq) command-line data tool.
 
 ## Get started
 
@@ -25,7 +26,7 @@ later. A card also opens on keyboard focus. There are no cards on touch screens.
 shown for any reason, the link works as usual.
 
 Links to Jira also need a [data file](#use-your-own-data-file), because Jira doesn't answer requests
-from other websites' pages. See [Supported links](#supported-links) for the details of each service.
+from other websites' pages. See [Supported services](#supported-services) for the details of each one.
 
 ## What to know about live lookups
 
@@ -37,13 +38,15 @@ first points at a link. It remembers the answer until they leave the page.
   no new cards until it resets. Other services have limits of their own.
 - **GitHub, or the other service, sees the reader's IP address** and your site's domain, but no cookies
   and not which page the reader is on.
-- **Never add an access token to your page.** Anyone could read it.
+- **Don't get around the limits by putting an access token in your site's code.** Every reader could
+  see it. [Here's why that matters](#keep-access-tokens-out-of-your-sites-code).
 
 If any of that is a problem, use the options below.
 
 ## Options
 
-To set options, use `link-hovercard/core`, which doesn't start by itself:
+The script tag in [Get started](#get-started) starts the widget with its default options. To set your
+own, use this instead, which calls `init` with the options that you want:
 
 ```html
 <script type="module">
@@ -53,7 +56,15 @@ To set options, use `link-hovercard/core`, which doesn't start by itself:
 </script>
 ```
 
-With a bundler, run `npm install link-hovercard`, then `import { init } from "link-hovercard/core"`.
+If your site uses a bundler, run `npm install link-hovercard`, and call `init` from your own code:
+
+```js
+import { init } from "link-hovercard/core";
+
+init({ cache: { ttl: "1h" } });
+```
+
+These are the options:
 
 | Option       | Default    | Description                                                                                                                                |
 | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -72,7 +83,8 @@ Each source is one of these:
 - The URL of a JSON file. See [Use your own data file](#use-your-own-data-file).
 - A function that gets a reference to an item, and returns a card or a promise of one. A reference is
   such as `{ service: "gitlab", host: "gitlab.com", project: "a/b", id: "1", type: "issue" }`. For
-  Jira, `id` is such as `ABC-1`. This is the way to show private items, from your own backend.
+  Jira, `id` is such as `ABC-1`. This is the way to show private items, from your own backend,
+  which has to [check who's asking](#know-who-can-see-private-titles).
 
 If a source fails or returns `undefined`, the next one is tried. If it returns `null`, there's no card.
 
@@ -123,8 +135,10 @@ To change its colors, set any of these CSS properties:
 ## Use your own data file
 
 A scheduled job can look up every issue and PR that your site links to, and save the cards in a JSON
-file. Then there's no limit for readers, cards open faster, and links to Jira have cards too. This
-GitHub Action does that:
+file. Then there's no limit for readers, cards open faster, and links to Jira have cards too.
+
+This project includes a [GitHub Action](https://github.com/marketplace/actions/link-hovercard) that does
+that. To use it, add a workflow such as this to your site's repo:
 
 ```yaml
 name: Link cards
@@ -172,8 +186,11 @@ The file can be anywhere that your readers' browsers can load it from.
 
 #### On a branch
 
-The workflow above does this, and needs nothing but GitHub. Serve the file from your own site if you
-can. For example, on Netlify, add this to `_redirects`:
+The workflow above does this, and needs nothing but GitHub.
+
+If you can, serve the file from your own site, by having your web host fetch it from GitHub when a reader
+asks for it. For example, if your site is hosted on [Netlify](https://www.netlify.com), add this line to
+its [`_redirects`](https://docs.netlify.com/manage/routing/redirects/overview/) file:
 
 ```text
 /link-cards.json https://raw.githubusercontent.com/OWNER/REPO/link-cards/link-cards.json 200
@@ -205,7 +222,7 @@ GITHUB_TOKEN=... npx link-hovercard --out public/link-cards.json docs
 
 #### On S3, or anywhere else
 
-Upload the `file` output in a later step. For S3, after a step that
+Upload the `file` output in a later step. For [Amazon S3](https://aws.amazon.com/s3/), after a step that
 [signs in to AWS](https://github.com/aws-actions/configure-aws-credentials):
 
 ```yaml
@@ -226,19 +243,57 @@ your site:
 [{ "AllowedOrigins": ["https://example.com"], "AllowedMethods": ["GET"] }]
 ```
 
-For Cloudflare R2 and other services that work like S3, add `--endpoint-url`. A file attached to a
-GitHub release doesn't work, because GitHub doesn't let other websites' pages read it.
+For [Cloudflare R2](https://developers.cloudflare.com/r2/) and other services that work like S3, add
+`--endpoint-url`. A file attached to a GitHub release doesn't work, because GitHub doesn't let other
+websites' pages read it.
 
-## Supported links
+## Security
 
-Links to public issues, and to pull or merge requests, have cards:
+### Keep access tokens out of your site's code
 
-- **GitHub:** github.com, but not GitHub Enterprise Server.
-- **GitLab:** gitlab.com and self-hosted sites, unless GitLab is in a subdirectory of its host.
-- **Gitea and Forgejo:** Codeberg and gitea.com. For any other site, set [`giteaHosts`](#options).
-- **Bitbucket:** PRs on bitbucket.org, but not Bitbucket Data Center. Bitbucket doesn't say when a PR
-  was merged or declined, so those cards have no date.
-- **Jira:** any site, with a [data file](#use-your-own-data-file).
+An access token, such as a GitHub personal access token, works like a password. This script never asks
+for one. But you might think of using one in your own [source](#sources) function, to get past GitHub's
+limit or to show private items:
+
+```js
+// Don't do this. Anyone who visits your site can copy the token.
+const headers = { Authorization: "Bearer ghp_yourSecretToken" };
+init({ sources: [(ref) => lookUp(ref, headers)] });
+```
+
+That code runs in your readers' browsers, so it's sent to every one of them, token included. Anyone can
+find the token there and use it as you: to read your private repos or, depending on the token, to change
+them.
+
+Use a [data file](#use-your-own-data-file) instead. The job that writes it uses a token, but the token
+stays in the job, and isn't in the file.
+
+### Know who can see private titles
+
+- **Anyone who can load a data file can read every title in it,** including private ones if you set
+  `include-private`. If readers have to sign in to see your page, make sure that they have to for the
+  file too.
+- **If your source function gets private items from your own backend,** the backend has to check that the
+  reader is allowed to see each one. The script can't do that.
+
+### Report a vulnerability
+
+See [SECURITY.md](SECURITY.md).
+
+## Supported services
+
+Links to public issues, and to pull or merge requests, have cards on these services:
+
+- **[GitHub](https://github.com):** github.com, but not GitHub Enterprise Server.
+- **[GitLab](https://about.gitlab.com):** gitlab.com and self-hosted sites, unless GitLab is in a
+  subdirectory of its host.
+- **[Gitea](https://about.gitea.com) and [Forgejo](https://forgejo.org):**
+  [Codeberg](https://codeberg.org) and [gitea.com](https://gitea.com). For any other site, set
+  [`giteaHosts`](#options).
+- **[Bitbucket](https://bitbucket.org):** PRs on bitbucket.org, but not Bitbucket Data Center.
+  Bitbucket doesn't say when a PR was merged or declined, so those cards have no date.
+- **[Jira](https://www.atlassian.com/software/jira):** any site, with a
+  [data file](#use-your-own-data-file).
 
 Some self-hosted sites don't answer requests from other websites' pages, in some or all browsers. Links
 to them need a data file too.
@@ -254,9 +309,8 @@ current versions of all the major browsers have. In an older browser, links have
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a bug, work on the code or release a version.
-Report a vulnerability [privately](SECURITY.md). For what works with a keyboard and a screen reader,
-and what doesn't yet, see [ACCESSIBILITY.md](ACCESSIBILITY.md). The changes in each version are in
-[CHANGELOG.md](CHANGELOG.md).
+For what works with a keyboard and a screen reader, and what doesn't yet, see
+[ACCESSIBILITY.md](ACCESSIBILITY.md). The changes in each version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

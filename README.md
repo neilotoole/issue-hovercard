@@ -8,6 +8,9 @@ Gitea, Forgejo, Bitbucket and Jira.
 It works on any website, with one script tag and no dependencies.
 [Try the demo](https://neilotoole.github.io/link-hovercard/demo/).
 
+It was created for [sq.io](https://sq.io), the website of [`sq`](https://github.com/neilotoole/sq), a
+command-line tool for working with data.
+
 ## Get started
 
 Add this to your page:

@@ -15,6 +15,9 @@ links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
   --out FILE          The JSON file to write.
   --gitea-host HOST   A host that runs Gitea or Forgejo, such as git.example.com.
                       Codeberg and gitea.com are already known. Can be repeated.
+  --previous FILE     An earlier version of the file. If a service other than GitHub
+                      doesn't answer, its items keep their cards from there. By
+                      default, this is the file that's about to be replaced.
   --include-private   Include items in GitHub repos that aren't public. Anyone who
                       can read FILE can then read their titles.
   --help              Show this help.
@@ -24,12 +27,32 @@ are asked without signing in, so only their public items have cards. On any
 error, FILE isn't changed.
 `;
 
+/**
+ * Read an earlier data file. Without one, the only loss is the cards of a service
+ * that doesn't answer, so a problem with it isn't an error.
+ * @param {string} file
+ * @param {boolean} expected Whether the file should exist.
+ */
+function readPrevious(file, expected) {
+  if (!expected && !fs.existsSync(file)) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    const { message } = /** @type {Error} */ (err);
+    console.warn(`link-hovercard: can't use the earlier cards in ${file}: ${message}`);
+    return undefined;
+  }
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       out: { type: "string" },
       "gitea-host": { type: "string", multiple: true },
+      previous: { type: "string" },
       "include-private": { type: "boolean" },
       help: { type: "boolean" },
     },
@@ -42,17 +65,24 @@ async function main() {
   if (!values.out || positionals.length === 0) {
     throw new Error("--out and at least one path are required; see --help");
   }
-  const { data, refs } = await collect(positionals, {
+  const { data, refs, unanswered } = await collect(positionals, {
     token,
     includePrivate: values["include-private"],
     giteaHosts: values["gitea-host"],
+    previous: readPrevious(values.previous ?? values.out, values.previous !== undefined),
   });
   fs.mkdirSync(path.dirname(values.out), { recursive: true });
   fs.writeFileSync(values.out, `${JSON.stringify(data, null, 1)}\n`);
-  for (const { key, host } of refs.filter((ref) => !data.cards[ref.key])) {
-    const why =
-      data.cards[key] === null ? "it isn't available, or isn't public" : `no answer from ${host}`;
-    console.warn(`link-hovercard: no card for ${key}: ${why}`);
+  for (const { key, host } of refs) {
+    const card = data.cards[key];
+    const why = unanswered.has(key)
+      ? `no answer from ${host}`
+      : "it isn't available, or isn't public";
+    if (!card) {
+      console.warn(`link-hovercard: no card for ${key}: ${why}`);
+    } else if (unanswered.has(key)) {
+      console.warn(`link-hovercard: kept the card from ${card.checkedAt} for ${key}: ${why}`);
+    }
   }
   const count = Object.values(data.cards).filter(Boolean).length;
   console.log(`link-hovercard: wrote ${count} cards for ${refs.length} items to ${values.out}`);

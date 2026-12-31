@@ -9,6 +9,14 @@ import { ask, readCard } from "./services.js";
 
 /** @typedef {import("./card.js").Card} Card */
 /** @typedef {import("./ref.js").Ref} Ref */
+/**
+ * The data file. A card has its own checkedAt if it's older than the file's,
+ * because its service didn't answer the last time.
+ * @typedef {object} Data
+ * @property {1} version
+ * @property {string} checkedAt
+ * @property {Record<string, (Card & { checkedAt?: string }) | null>} cards By Ref.key.
+ */
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
 const TIMEOUT_MS = 30_000;
@@ -19,6 +27,10 @@ const HEADERS = { "User-Agent": USER_AGENT, "Accept-Language": "en" };
 const BATCH_SIZE = 100;
 // How many items to look up at once on other services, which have no batches.
 const CONCURRENCY = 4;
+// How long to wait before each new try, when a query to GitHub fails.
+const RETRY_DELAYS_MS = [2_000, 10_000];
+// If GitHub says to wait longer than this, don't.
+const MAX_WAIT_MS = 60_000;
 const TEXT_FILE = /\.(adoc|astro|htm|html|ipynb|md|mdx|markdown|rst|txt)$/i;
 const SKIP_DIRS = new Set([".git", "node_modules"]);
 
@@ -153,6 +165,62 @@ export function toCards(refs, response, { includePrivate = false } = {}) {
 }
 
 /**
+ * How long to wait before asking GitHub again after an error status.
+ * @param {Response} res
+ * @param {number} delay How long to wait if GitHub doesn't say.
+ * @returns {number | undefined} Undefined if asking again wouldn't help.
+ */
+function retryDelay(res, delay) {
+  if (res.status >= 500) {
+    return delay;
+  }
+  // GitHub uses both of these for its rate limits, and 403 for other things too.
+  if (res.status === 403 || res.status === 429) {
+    const wait = Number(res.headers.get("retry-after")) * 1000;
+    return wait > 0 && wait <= MAX_WAIT_MS ? wait : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Send one query to GitHub. If that fails in a way that may pass, try again.
+ * @param {Ref[]} refs
+ * @param {{ token?: string, includePrivate?: boolean }} options
+ * @returns {Promise<Record<string, Card | null>>}
+ */
+async function queryGitHub(refs, { token, includePrivate }) {
+  for (let attempt = 0; ; attempt++) {
+    /** @type {number | undefined} */
+    let delay = RETRY_DELAYS_MS[attempt];
+    try {
+      const res = await fetch(GRAPHQL_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "User-Agent": USER_AGENT },
+        body: JSON.stringify({ query: buildQuery(refs) }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        delay &&= retryDelay(res, delay);
+        throw new Error(`GitHub query failed: ${res.status} ${res.statusText}`);
+      }
+      const body = await res.json();
+      // This limit can take an hour to reset.
+      if (body.errors?.some((/** @type {any} */ { type }) => /^RATE_LIMIT/.test(type))) {
+        delay = undefined;
+      }
+      return toCards(refs, body, { includePrivate });
+    } catch (err) {
+      if (!delay) {
+        throw err;
+      }
+      const { message } = /** @type {Error} */ (err);
+      console.warn(`link-hovercard: ${message}. Trying again in ${delay / 1000} seconds.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+
+/**
  * Look up items on GitHub, in batches.
  * @param {Ref[]} refs
  * @param {{ token?: string, includePrivate?: boolean }} options
@@ -166,16 +234,7 @@ async function lookUpGitHub(refs, { token, includePrivate }) {
   }
   for (let i = 0; i < refs.length; i += BATCH_SIZE) {
     const batch = refs.slice(i, i + BATCH_SIZE);
-    const res = await fetch(GRAPHQL_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "User-Agent": USER_AGENT },
-      body: JSON.stringify({ query: buildQuery(batch) }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      throw new Error(`GitHub query failed: ${res.status} ${res.statusText}`);
-    }
-    Object.assign(cards, toCards(batch, await res.json(), { includePrivate }));
+    Object.assign(cards, await queryGitHub(batch, { token, includePrivate }));
   }
   return cards;
 }
@@ -209,16 +268,36 @@ async function lookUpOthers(refs) {
 }
 
 /**
+ * Get what an earlier data file says about an item.
+ * @param {any} previous The file's contents, which could be anything.
+ * @param {string} key
+ * @returns {Data["cards"][string] | undefined} Undefined if it says nothing usable.
+ */
+function previousCard(previous, key) {
+  if (previous?.version !== 1 || !Object.hasOwn(previous.cards ?? {}, key)) {
+    return undefined;
+  }
+  const card = previous.cards[key];
+  if (card === null) {
+    return null;
+  }
+  // It may have been kept before, so its own time comes first.
+  return isCard(card) ? { checkedAt: previous.checkedAt, ...card } : undefined;
+}
+
+/**
  * Look up the issues and PRs that some files link to.
  * @param {string[]} paths
- * @param {{ token?: string, includePrivate?: boolean, giteaHosts?: string[] }} options
- *   The token is for GitHub. It isn't sent anywhere else.
- * @returns {Promise<{ data: { version: 1, checkedAt: string, cards: Record<string, Card | null> }, refs: Ref[] }>}
- *   The data to save, and every item that was looked up.
+ * @param {{ token?: string, includePrivate?: boolean, giteaHosts?: string[], previous?: any }} options
+ *   The token is for GitHub. It isn't sent anywhere else. If a service doesn't
+ *   answer, the item's card comes from previous, an earlier data file's contents.
+ * @returns {Promise<{ data: Data, refs: Ref[], unanswered: Set<string> }>}
+ *   The data to save, every item that was looked up, and the keys of those whose
+ *   service didn't answer.
  * @throws {Error} If GitHub can't be asked, or there's nothing to show, so that a
  *   caller doesn't replace a good file with a bad one.
  */
-export async function collect(paths, { token, includePrivate, giteaHosts }) {
+export async function collect(paths, { token, includePrivate, giteaHosts, previous }) {
   const refs = collectRefs(paths, { giteaHosts });
   if (refs.length === 0) {
     throw new Error(`no links to issues or PRs in ${paths.join(", ")}`);
@@ -230,13 +309,24 @@ export async function collect(paths, { token, includePrivate, giteaHosts }) {
     ),
     lookUpOthers(refs.filter(({ service }) => service !== "github")),
   ]);
+  /** @type {Data["cards"]} */
   const found = { ...github, ...others };
   if (!Object.values(found).some(Boolean)) {
     throw new Error("none of the linked issues and PRs are available");
+  }
+  // This is never an item on GitHub, because if that fails, so does all of this.
+  const unanswered = new Set(
+    refs.map(({ key }) => key).filter((key) => !Object.hasOwn(found, key)),
+  );
+  for (const key of unanswered) {
+    const card = previousCard(previous, key);
+    if (card !== undefined) {
+      found[key] = card;
+    }
   }
   // Keep the file in a steady order, because the lookups finish in any order.
   const cards = Object.fromEntries(
     refs.filter(({ key }) => Object.hasOwn(found, key)).map(({ key }) => [key, found[key]]),
   );
-  return { data: { version: 1, checkedAt: new Date().toISOString(), cards }, refs };
+  return { data: { version: 1, checkedAt: new Date().toISOString(), cards }, refs, unanswered };
 }

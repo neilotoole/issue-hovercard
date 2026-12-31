@@ -125,6 +125,123 @@ test("collect asks in batches", async () => {
   assert.equal(Object.values(data.cards).filter(Boolean).length, 250);
 });
 
+// Answer each request to GitHub in turn, and record each wait instead of waiting.
+function mockGitHub(...answers) {
+  const waits = [];
+  mock.method(console, "warn", () => {});
+  mock.method(globalThis, "setTimeout", (fn, ms) => {
+    waits.push(ms);
+    queueMicrotask(fn);
+  });
+  const fetched = mock.method(globalThis, "fetch", async () => {
+    const answer = answers[Math.min(fetched.mock.callCount(), answers.length - 1)];
+    return answer();
+  });
+  return { waits, fetched, run: () => collect([path.join(dir, "docs/sub")], { token: "x" }) };
+}
+const good = () => Response.json({ data: { r0: { visibility: "PUBLIC", item: issue } } });
+const status = (code, headers) => () => new Response("", { status: code, headers });
+
+test("collect asks GitHub again after an error that may pass", async () => {
+  const failures = [
+    status(502),
+    () => Promise.reject(new TypeError("fetch failed")),
+    () => new Response("<html>"),
+    () => Response.json({ errors: [{ message: "Something went wrong" }] }),
+  ];
+  for (const failure of failures) {
+    const { waits, run } = mockGitHub(failure, failure, good);
+    assert.equal((await run()).data.cards["neil/sq#10"].title, "t");
+    assert.deepEqual(waits, [2000, 10_000]);
+    mock.restoreAll();
+  }
+  const { fetched, run } = mockGitHub(status(502));
+  await assert.rejects(run(), /502/);
+  assert.equal(fetched.mock.callCount(), 3);
+});
+
+test("collect waits as long as GitHub says, if that's short", async () => {
+  for (const code of [403, 429]) {
+    const { waits, run } = mockGitHub(status(code, { "retry-after": "30" }), good);
+    await run();
+    assert.deepEqual(waits, [30_000]);
+    mock.restoreAll();
+  }
+});
+
+test("collect doesn't ask GitHub again if that wouldn't help", async () => {
+  for (const answer of [
+    status(401),
+    status(403),
+    status(429, { "retry-after": "3600" }),
+    () => Response.json({ errors: [{ type: "RATE_LIMITED", message: "slow down" }] }),
+  ]) {
+    const { fetched, run } = mockGitHub(answer);
+    await assert.rejects(run(), /GitHub query failed/);
+    assert.equal(fetched.mock.callCount(), 1);
+    mock.restoreAll();
+  }
+});
+
+test("collect keeps the last card if its service doesn't answer", async () => {
+  const file = path.join(dir, "gitlab-many.md");
+  const url = (id) => `https://gitlab.com/g/p/-/issues/${id}`;
+  fs.writeFileSync(file, [1, 2, 3, 4, 5, 6].map(url).join("\n"));
+  const key = (id) => `gitlab.com/g/p#${id}`;
+  // GitLab answers about 1 and 2, then refuses.
+  mock.method(globalThis, "fetch", async (asked) => {
+    const id = Number(asked.split("/").pop());
+    if (id === 1) {
+      return Response.json({ title: "new", state: "closed", closed_at: issue.closedAt });
+    }
+    return new Response("", { status: id === 2 ? 404 : 429 });
+  });
+  const old = { type: "issue", state: "open", title: "old" };
+  const checkedAt = "2026-01-05T00:00:00Z";
+  const cards = {
+    [key(1)]: old,
+    [key(2)]: old,
+    [key(3)]: old,
+    // This was kept the last time too.
+    [key(4)]: { ...old, checkedAt: "2026-01-04T00:00:00Z" },
+    [key(5)]: null,
+    // The site no longer links to this.
+    [key(9)]: old,
+  };
+  const { data, unanswered } = await collect([file], {
+    previous: { version: 1, checkedAt, cards },
+  });
+  assert.deepEqual(Object.keys(data.cards), [1, 2, 3, 4, 5].map(key));
+  assert.equal(data.cards[key(1)].title, "new");
+  assert.equal(data.cards[key(1)].checkedAt, undefined);
+  assert.equal(data.cards[key(2)], null);
+  assert.deepEqual(data.cards[key(3)], { ...old, checkedAt });
+  assert.equal(data.cards[key(4)].checkedAt, "2026-01-04T00:00:00Z");
+  assert.equal(data.cards[key(5)], null);
+  assert.deepEqual([...unanswered], [3, 4, 5, 6].map(key));
+
+  // An earlier file that this version can't read is no use, but does no harm.
+  for (const previous of [
+    null,
+    "x",
+    { version: 1 },
+    { version: 2, checkedAt, cards },
+    { version: 1, checkedAt, cards: { [key(3)]: { title: 1 } } },
+  ]) {
+    assert.deepEqual(
+      Object.keys((await collect([file], { previous })).data.cards),
+      [1, 2].map(key),
+    );
+  }
+  // If nothing answers, the whole file stays as it was.
+  mock.restoreAll();
+  mock.method(globalThis, "fetch", async () => new Response("", { status: 429 }));
+  await assert.rejects(
+    collect([file], { previous: { version: 1, checkedAt, cards } }),
+    /available/,
+  );
+});
+
 test("collect asks other services, but doesn't send them the token", async () => {
   const fields = {
     summary: "t",
@@ -195,6 +312,8 @@ test("the command checks its arguments", () => {
   const noToken = run(["--out", path.join(dir, "x.json"), dir]);
   assert.match(noToken.stderr, /GitHub token/);
   assert.equal(noToken.status, 1);
+  const missing = run(["--previous", "none.json", "--out", "x.json", dir]);
+  assert.match(missing.stderr, /can't use the earlier cards in none\.json/);
 });
 
 test("the Action writes the file where its inputs say", () => {
@@ -223,6 +342,7 @@ test("the Action writes the file where its inputs say", () => {
         RUNNER_TEMP: path.join(repo, "temp"),
         INPUT_PATHS: "a.md\n",
         INPUT_OUT: "",
+        INPUT_BRANCH: "",
         INPUT_GITEA_HOSTS: "",
         INPUT_INCLUDE_PRIVATE: "true",
         ...inputs,
@@ -248,6 +368,70 @@ test("the Action writes the file where its inputs say", () => {
   assert.equal(status, 1);
   assert.match(stderr, /line break/);
   assert.equal(output, "");
+});
+
+test("the Action keeps published cards if a service doesn't answer", () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(dir, "keep-")));
+  const remote = path.join(repo, "remote.git");
+  const work = path.join(repo, "work");
+  const temp = path.join(repo, "temp");
+  fs.mkdirSync(work);
+  fs.mkdirSync(temp);
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  execFileSync("git", ["init", "-q"], { cwd: work });
+  execFileSync("git", ["remote", "add", "origin", remote], { cwd: work });
+  const links = "https://gitlab.com/g/p/-/issues/1 https://down.example/g/p/-/issues/2";
+  fs.writeFileSync(path.join(work, "a.md"), links);
+  const mocked = path.join(repo, "mock.mjs");
+  fs.writeFileSync(
+    mocked,
+    `globalThis.fetch = async (url) => {
+      if (url.includes(process.env.DOWN)) throw new Error("down");
+      return Response.json({ title: "t", state: "opened", created_at: "2026-01-02" });
+    };`,
+  );
+  const run = (down) => {
+    const env = {
+      PATH: process.env.PATH,
+      NODE_OPTIONS: `--import ${mocked}`,
+      DOWN: down,
+      GITHUB_ACTION_PATH: root,
+      GITHUB_OUTPUT: path.join(repo, "output"),
+      RUNNER_TEMP: temp,
+      INPUT_PATHS: "a.md",
+      INPUT_OUT: "",
+      INPUT_BRANCH: "cards",
+      INPUT_GITEA_HOSTS: "",
+      INPUT_INCLUDE_PRIVATE: "false",
+    };
+    // Each run of a workflow starts with an empty directory.
+    fs.rmSync(temp, { recursive: true });
+    fs.mkdirSync(temp);
+    const file = path.join(temp, "link-hovercard-data.json");
+    const bash = (script, ...args) =>
+      spawnSync("bash", [path.join(root, "action", script), ...args], {
+        cwd: work,
+        encoding: "utf8",
+        env,
+      });
+    const { status, stderr } = bash("collect.sh");
+    assert.equal(status, 0, stderr);
+    const published = bash("publish.sh", file, "cards");
+    assert.equal(published.status, 0, published.stderr);
+    return { stderr, data: JSON.parse(fs.readFileSync(file, "utf8")) };
+  };
+  const key = "down.example/g/p#2";
+  // There's no branch yet.
+  const first = run("nothing");
+  assert.equal(first.stderr, "");
+  assert.equal(first.data.cards[key].checkedAt, undefined);
+  for (const attempt of [1, 2]) {
+    const { stderr, data } = run("down.example");
+    assert.equal(data.cards[key].title, "t", `attempt ${attempt}`);
+    assert.equal(data.cards[key].checkedAt, first.data.checkedAt);
+    assert.match(stderr, /kept the card from .* no answer from down\.example/);
+  }
+  assert.equal(run("nothing").data.cards[key].checkedAt, undefined);
 });
 
 test("check.sh refuses private titles on a public branch", () => {

@@ -53,6 +53,7 @@ runs:
         GITHUB_TOKEN: ${{ inputs.token }}
         INPUT_PATHS: ${{ inputs.paths }}
         INPUT_OUT: ${{ inputs.out }}
+        INPUT_BRANCH: ${{ inputs.branch }}
         INPUT_GITEA_HOSTS: ${{ inputs.gitea-hosts }}
         INPUT_INCLUDE_PRIVATE: ${{ inputs.include-private }}
       run: '"${GITHUB_ACTION_PATH}/action/collect.sh"'

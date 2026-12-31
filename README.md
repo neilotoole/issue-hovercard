@@ -172,6 +172,11 @@ jobs:
 
 The `file` output is the full path of the JSON file.
 
+If GitHub can't be reached after a few tries, the job fails and the published file stays as it was. If
+another service doesn't answer, or refuses because of its rate limit, its items keep the cards that are
+already on the `branch`, or in the `out` file if there's one. An open item whose card is more than a day
+old says when it was last checked.
+
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal
 > GitHub repos are left out unless you set `include-private`. Other services are asked without signing
@@ -248,6 +253,21 @@ your site:
 For [Cloudflare R2](https://developers.cloudflare.com/r2/) and other services that work like S3, add
 `--endpoint-url`. A file attached to a GitHub release doesn't work, because GitHub doesn't let other
 websites' pages read it.
+
+### How many links it can handle
+
+The largest site that we know uses this links to about 60 issues and PRs. Hundreds should be fine, but we
+haven't tested thousands. What to expect as a site grows:
+
+- **The file gets bigger.** Each card adds about 240 bytes, or 50 compressed. A reader's browser
+  downloads the whole file the first time they point at a link.
+- **Services other than GitHub have lower limits,** because they're asked about one item at a time,
+  without signing in. GitLab.com may allow as few as
+  [60 an hour](https://docs.gitlab.com/user/gitlab_com/rate_limits/). Items over the limit keep their
+  last card, or have none if they've never been looked up.
+
+If you run into a problem, please
+[open an issue](https://github.com/neilotoole/link-hovercard/issues/new/choose).
 
 ## Security
 

@@ -2,6 +2,21 @@
 
 The changes in each version that affect users. Until v1.0.0, any version can have breaking changes.
 
+## v0.0.6 - 2026-12-31
+
+### Added
+
+- `dist/core.js`, for setting options without a bundler. It's one file, and `src/core.js` loads several.
+  Use it instead, because the files in `src` can change in any version.
+  ([#13](https://github.com/neilotoole/link-hovercard/pull/13))
+
+### Changed
+
+- **Breaking:** with `branch`, the Action writes `link-hovercard-data.json` instead of
+  `link-cards.json`. Change the URL in your `sources`, and delete the old branch or use a new one, because
+  the Action doesn't replace a branch that has any other file.
+  ([#13](https://github.com/neilotoole/link-hovercard/pull/13))
+
 ## v0.0.5 - 2026-12-31
 
 ### Changed

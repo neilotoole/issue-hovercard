@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replace a branch with one commit that holds only link-cards.json.
+# Replace a branch with one commit that holds only link-hovercard-data.json.
 #
 # Usage: publish.sh FILE BRANCH
 #
@@ -9,7 +9,7 @@ set -euo pipefail
 
 file="${1:?Usage: publish.sh FILE BRANCH}"
 branch="${2:?Usage: publish.sh FILE BRANCH}"
-name="link-cards.json"
+name="link-hovercard-data.json"
 ref="refs/heads/${branch}"
 
 git check-ref-format "${ref}" || {

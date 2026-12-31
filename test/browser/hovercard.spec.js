@@ -1,6 +1,6 @@
 // Hover and focus tests in real browsers. Every request is answered here, so the
-// tests don't use the network. Run `npm run build` first: most of them use the
-// built script, in the same way that a site does.
+// tests don't use the network. Run `npm run build` first: they use the built
+// scripts, in the same way that a site does.
 
 import fs from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
@@ -36,7 +36,7 @@ const pr = {
 };
 
 const core = (options) =>
-  `<script type="module">import { init } from "/src/core.js"; init(${options});</script>`;
+  `<script type="module">import { init } from "/dist/core.js"; init(${options});</script>`;
 
 /**
  * Open a page, and record the requests to GitHub and for data files.
@@ -413,7 +413,7 @@ test("destroy stops the cards", async ({ page }) => {
   await openPage(
     page,
     `${LINKS}<script type="module">
-      import { init } from "/src/core.js"; window.cards = init();
+      import { init } from "/dist/core.js"; window.cards = init();
     </script>`,
   );
   await page.hover("#issue");

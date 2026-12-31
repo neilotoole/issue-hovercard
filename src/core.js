@@ -206,8 +206,11 @@ export function init(options = {}) {
   /** @param {PointerEvent} event */
   function onPointer(event) {
     const link = linkOf(event);
+    // Moving within a link, such as onto code in its text, mustn't bring back a
+    // card that the reader closed.
+    const within = event.relatedTarget instanceof Node && link?.contains(event.relatedTarget);
     // A tap follows the link.
-    if (link && event.pointerType !== "touch") {
+    if (link && !within && event.pointerType !== "touch") {
       openSoon(link, event.clientX, event.clientY);
     }
     closeSoon();

@@ -2,9 +2,12 @@
 // the card, and the card's don't change the site. A site can set the
 // --link-hovercard-* properties. The card uses the font of the page.
 //
-// Sizes are in px, because a site can set its own rem.
+// Sizes are multiples of --u, which is 1px at the usual browser font size, and
+// more if the reader or the site sets a larger one. It's never less, because some
+// sites set a small rem.
 export const CSS = `
 :host {
+  --u: max(1px, 0.0625rem);
   --bg: var(--link-hovercard-bg, #fff);
   --border: var(--link-hovercard-border, #d1d9e0);
   --text: var(--link-hovercard-text, #1f2328);
@@ -20,7 +23,7 @@ export const CSS = `
   inset: var(--y) auto auto var(--x) !important;
   box-sizing: border-box !important;
   width: max-content !important;
-  max-width: min(416px, calc(100vw - 16px)) !important;
+  max-width: min(calc(416 * var(--u)), calc(100vw - 16px)) !important;
   height: auto !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -30,13 +33,13 @@ export const CSS = `
 }
 
 .card {
-  padding: 12px 14px;
+  padding: calc(12 * var(--u)) calc(14 * var(--u));
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
-  font-size: 14px;
+  font-size: calc(14 * var(--u));
   font-style: normal;
   font-weight: 400;
   line-height: 1.45;
@@ -62,30 +65,30 @@ export const CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 6px;
+  gap: calc(16 * var(--u));
+  margin-bottom: calc(6 * var(--u));
 }
 
-.ref, .meta, .note { color: var(--muted); font-size: 13px; }
+.ref, .meta, .note { color: var(--muted); font-size: calc(13 * var(--u)); }
 
 .state {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
+  gap: calc(4 * var(--u));
+  padding: var(--u) calc(8 * var(--u));
   color: var(--muted);
   border: 1px solid currentcolor;
   border-radius: 2em;
-  font-size: 12px;
+  font-size: calc(12 * var(--u));
   font-weight: 700;
 }
 
-.state svg { width: 14px; height: 14px; fill: currentcolor; }
+.state svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: currentcolor; }
 .open, .additions { color: var(--open); }
 .merged, .done { color: var(--merged); }
 .closed, .deletions { color: var(--closed); }
-.title { margin-bottom: 6px; font-weight: 700; }
-.note { margin-top: 4px; }
+.title { margin-bottom: calc(6 * var(--u)); font-weight: 700; }
+.note { margin-top: calc(4 * var(--u)); }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }
 `;

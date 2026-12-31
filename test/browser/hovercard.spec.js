@@ -194,6 +194,26 @@ test("keyboard focus shows a card, and Escape closes it", async ({ page, browser
   await expect(page.locator("#issue")).toHaveAttribute("aria-describedby", "mine");
 });
 
+test("a closed card stays closed while the pointer moves within its link", async ({ page }) => {
+  await openPage(page, LINKS + DROP_IN);
+  const { x, y, height } = await page.locator("#pr").boundingBox();
+  await page.mouse.move(x + 3, y + height / 2);
+  await expect(page.locator(CARD)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(CARD)).toHaveCount(0);
+  // Onto the code inside the link, and back to its text.
+  await page.hover("#pr code");
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+  await page.mouse.move(x + 3, y + height / 2);
+  await settle(page);
+  await expect(page.locator(CARD)).toHaveCount(0);
+  // Leaving the link and coming back opens the card again.
+  await page.mouse.move(5, 5);
+  await page.hover("#pr code");
+  await expect(page.locator(CARD)).toBeVisible();
+});
+
 test("a click closes the card", async ({ page }) => {
   await openPage(
     page,
@@ -281,6 +301,24 @@ test("the site's styles don't change the card, but its properties do", async ({ 
   const gap = box.y < link.y ? link.y - (box.y + box.height) : box.y - (link.y + link.height);
   expect(Math.abs(gap - 6)).toBeLessThan(1);
 });
+
+for (const [name, rootSize, scale] of [
+  ["grows with a larger browser font size", "24px", 1.5],
+  ["isn't tiny on a site that sets a small rem", "62.5%", 1],
+]) {
+  test(`the card ${name}`, async ({ page }) => {
+    const title = "A long title ".repeat(20);
+    await openPage(page, `<style>html { font-size: ${rootSize} }</style>${LINKS}${DROP_IN}`, {
+      github: { json: { ...issue, title } },
+    });
+    await page.hover("#issue");
+    const card = page.locator(CARD);
+    await expect(card.locator(".title")).toHaveCSS("font-size", `${14 * scale}px`);
+    await expect(card.locator(".meta")).toHaveCSS("font-size", `${13 * scale}px`);
+    await expect(card.locator(".card")).toHaveCSS("padding-left", `${14 * scale}px`);
+    expect((await card.boundingBox()).width).toBeCloseTo(416 * scale, 0);
+  });
+}
 
 for (const [name, style, colorScheme, theme] of [
   ["a light page on a dark system", "", "dark", "light"],

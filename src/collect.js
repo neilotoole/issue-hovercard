@@ -32,8 +32,10 @@ const RETRY_DELAYS_MS = [2_000, 10_000];
 // If GitHub says to wait longer than this, don't.
 const MAX_WAIT_MS = 60_000;
 // How long to keep a card when its service doesn't answer. The item, or the whole
-// site, may not be public any more, so its title can't stay for good.
-const MAX_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+// site, may not be public any more, so its title can't stay for good. This is a day
+// more than a week, for a weekly job that starts late.
+export const MAX_KEPT_DAYS = 8;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const TEXT_FILE = /\.(adoc|astro|htm|html|ipynb|md|mdx|markdown|rst|txt)$/i;
 const SKIP_DIRS = new Set([".git", "node_modules"]);
 
@@ -271,27 +273,20 @@ async function lookUpOthers(refs) {
 }
 
 /**
- * Get what an earlier data file says about an item.
+ * Get an item's card from an earlier data file, with the time it was looked up. A
+ * null there is ignored, because the service may have a card by now, and a page can
+ * have another source to ask.
  * @param {any} previous The file's contents, which could be anything.
  * @param {string} key
- * @returns {Data["cards"][string] | undefined} Undefined if it says nothing usable,
- *   or its card is too old to keep.
+ * @returns {(Card & { checkedAt: string }) | undefined}
  */
 function previousCard(previous, key) {
   if (previous?.version !== 1 || !Object.hasOwn(previous.cards ?? {}, key)) {
     return undefined;
   }
   const card = previous.cards[key];
-  if (card === null) {
-    return null;
-  }
-  if (!isCard(card)) {
-    return undefined;
-  }
   // It may have been kept before, so its own time comes first.
-  const kept = { checkedAt: previous.checkedAt, ...card };
-  // This is false if the time isn't valid.
-  return Date.now() - Date.parse(kept.checkedAt) <= MAX_KEPT_MS ? kept : undefined;
+  return isCard(card) ? { checkedAt: previous.checkedAt, ...card } : undefined;
 }
 
 /**
@@ -301,9 +296,10 @@ function previousCard(previous, key) {
  *   The token is for GitHub. It isn't sent anywhere else. If a service doesn't
  *   answer, the item's card comes from previous, an earlier data file's contents,
  *   unless it's too old.
- * @returns {Promise<{ data: Data, refs: Ref[], unanswered: Set<string> }>}
- *   The data to save, every item that was looked up, and the keys of those whose
- *   service didn't answer.
+ * @returns {Promise<{ data: Data, refs: Ref[], unanswered: Set<string>, expired: Map<string, string> }>}
+ *   The data to save, every item that was looked up, the keys of those whose
+ *   service didn't answer, and when those whose last card is now too old to keep
+ *   were looked up.
  * @throws {Error} If GitHub can't be asked, or there's nothing to show, so that a
  *   caller doesn't replace a good file with a bad one.
  */
@@ -312,15 +308,25 @@ export async function collect(paths, { token, includePrivate, giteaHosts, previo
   if (refs.length === 0) {
     throw new Error(`no links to issues or PRs in ${paths.join(", ")}`);
   }
-  const [github, others] = await Promise.all([
+  // A service with a rate limit may not answer about every item, so start with those
+  // that have waited longest. Otherwise, the same ones would miss out each time.
+  const lastTime = (/** @type {Ref} */ { key }) => {
+    // A null is always from the last time, because it isn't kept.
+    const seen = previous?.cards?.[key] === null ? previous : previousCard(previous, key);
+    return Date.parse(seen?.checkedAt) || 0;
+  };
+  const others = refs
+    .filter(({ service }) => service !== "github")
+    .sort((a, b) => lastTime(a) - lastTime(b));
+  const [fromGitHub, fromOthers] = await Promise.all([
     lookUpGitHub(
       refs.filter(({ service }) => service === "github"),
       { token, includePrivate },
     ),
-    lookUpOthers(refs.filter(({ service }) => service !== "github")),
+    lookUpOthers(others),
   ]);
   /** @type {Data["cards"]} */
-  const found = { ...github, ...others };
+  const found = { ...fromGitHub, ...fromOthers };
   if (!Object.values(found).some(Boolean)) {
     throw new Error("none of the linked issues and PRs are available");
   }
@@ -328,15 +334,24 @@ export async function collect(paths, { token, includePrivate, giteaHosts, previo
   const unanswered = new Set(
     refs.map(({ key }) => key).filter((key) => !Object.hasOwn(found, key)),
   );
+  /** @type {Map<string, string>} */
+  const expired = new Map();
   for (const key of unanswered) {
     const card = previousCard(previous, key);
-    if (card !== undefined) {
-      found[key] = card;
+    if (card) {
+      const age = Date.now() - Date.parse(card.checkedAt);
+      // If the time isn't valid, neither is true.
+      if (age <= MAX_KEPT_DAYS * DAY_MS) {
+        found[key] = card;
+      } else if (age > MAX_KEPT_DAYS * DAY_MS) {
+        expired.set(key, card.checkedAt);
+      }
     }
   }
   // Keep the file in a steady order, because the lookups finish in any order.
   const cards = Object.fromEntries(
     refs.filter(({ key }) => Object.hasOwn(found, key)).map(({ key }) => [key, found[key]]),
   );
-  return { data: { version: 1, checkedAt: new Date().toISOString(), cards }, refs, unanswered };
+  const data = /** @type {Data} */ ({ version: 1, checkedAt: new Date().toISOString(), cards });
+  return { data, refs, unanswered, expired };
 }

@@ -205,6 +205,7 @@ test("collect keeps the last card if its service doesn't answer", async (t) => {
     [key(3)]: old,
     // This was kept the last time too.
     [key(4)]: { ...old, checkedAt: "2026-01-04T00:00:00Z" },
+    // The next source, such as a live lookup, may be able to say more than this.
     [key(5)]: null,
     // The site no longer links to this.
     [key(9)]: old,
@@ -212,13 +213,12 @@ test("collect keeps the last card if its service doesn't answer", async (t) => {
   const { data, unanswered } = await collect([file], {
     previous: { version: 1, checkedAt, cards },
   });
-  assert.deepEqual(Object.keys(data.cards), [1, 2, 3, 4, 5].map(key));
+  assert.deepEqual(Object.keys(data.cards), [1, 2, 3, 4].map(key));
   assert.equal(data.cards[key(1)].title, "new");
   assert.equal(data.cards[key(1)].checkedAt, undefined);
   assert.equal(data.cards[key(2)], null);
   assert.deepEqual(data.cards[key(3)], { ...old, checkedAt });
   assert.equal(data.cards[key(4)].checkedAt, "2026-01-04T00:00:00Z");
-  assert.equal(data.cards[key(5)], null);
   assert.deepEqual([...unanswered], [3, 4, 5, 6].map(key));
 
   // An earlier file that this version can't read is no use, but does no harm.
@@ -286,8 +286,8 @@ test("collect keeps the last card if a firewall refuses, but not if the service 
   assert.deepEqual([...unanswered], [key(2), key(3), key(7)]);
 });
 
-test("collect doesn't keep a card for more than 7 days", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T00:00:00Z") });
+test("collect doesn't keep a card for more than 8 days", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-11T00:00:00Z") });
   const file = path.join(dir, "old.md");
   const key = (id) => `gitlab.com/g/p#${id}`;
   const url = (id) => `https://gitlab.com/g/p/-/issues/${id}`;
@@ -305,14 +305,76 @@ test("collect doesn't keep a card for more than 7 days", async (t) => {
     // This has the file's own time.
     [key(5)]: old,
   };
-  const kept = async (checkedAt) => {
-    const { data } = await collect([file], { previous: { version: 1, checkedAt, cards } });
-    return Object.keys(data.cards);
+  const look = async (checkedAt) => {
+    const previous = { version: 1, checkedAt, cards };
+    const { data, expired } = await collect([file], { previous });
+    return [Object.keys(data.cards), Object.fromEntries(expired)];
   };
   // An item that's left out, rather than null, can still be looked up live.
-  assert.deepEqual(await kept("2026-01-09T00:00:00Z"), [1, 2, 5].map(key));
-  assert.deepEqual(await kept("2026-01-01T00:00:00Z"), [1, 2].map(key));
-  assert.deepEqual(await kept(undefined), [1, 2].map(key));
+  const third = { [key(3)]: "2026-01-02T23:59:59Z" };
+  const first = "2026-01-01T00:00:00Z";
+  assert.deepEqual(await look("2026-01-09T00:00:00Z"), [[1, 2, 5].map(key), third]);
+  assert.deepEqual(await look(first), [[1, 2].map(key), { ...third, [key(5)]: first }]);
+  assert.deepEqual(await look(undefined), [[1, 2].map(key), third]);
+});
+
+test("collect asks about the oldest cards first, so that a rate limit doesn't starve any", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T00:00:00Z") });
+  const file = path.join(dir, "limited.md");
+  const ids = Array.from({ length: 30 }, (_, i) => 101 + i);
+  fs.writeFileSync(file, ids.map((id) => `https://gitlab.com/g/p/-/issues/${id}`).join("\n"));
+  // The first 8 links are dead. They mustn't take most of the limit every time.
+  const live = ids.slice(8).map((id) => `gitlab.com/g/p#${id}`);
+  let left;
+  mock.method(globalThis, "fetch", async (url) => {
+    if (left-- <= 0) {
+      return new Response("", { status: 429 });
+    }
+    return Number(url.split("/").pop()) <= 108
+      ? new Response("", { status: 404 })
+      : Response.json({ title: "t", state: "opened", created_at: issue.createdAt });
+  });
+  let previous;
+  for (let day = 1; day <= 30; day++) {
+    left = 10;
+    previous = (await collect([file], { previous })).data;
+    if (day >= 4) {
+      // Every item has had a turn. The file's order doesn't depend on whose it was.
+      const cards = Object.keys(previous.cards).filter((key) => previous.cards[key]);
+      assert.deepEqual(cards, live, `day ${day}`);
+    }
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+  }
+});
+
+test("the command says why an item has no card", () => {
+  const cwd = fs.mkdtempSync(path.join(dir, "why-"));
+  const url = (id) => `https://gitlab.com/g/p/-/issues/${id}`;
+  fs.writeFileSync(path.join(cwd, "a.md"), [1, 2, 3, 4].map(url).join("\n"));
+  fs.writeFileSync(
+    path.join(cwd, "mock.mjs"),
+    `globalThis.fetch = async (url) => url.endsWith("/1")
+      ? Response.json({ title: "t", state: "opened", created_at: "2026-01-02" })
+      : new Response("", { status: url.endsWith("/2") ? 404 : 403 });`,
+  );
+  const old = { type: "issue", state: "open", title: "old", checkedAt: "2026-01-02T00:00:00Z" };
+  fs.mkdirSync(path.join(cwd, "out"));
+  fs.writeFileSync(
+    path.join(cwd, "out/cards.json"),
+    JSON.stringify({ version: 1, checkedAt: old.checkedAt, cards: { "gitlab.com/g/p#3": old } }),
+  );
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    ["--import", "./mock.mjs", path.join(root, "bin/link-hovercard.js"), "--out", "out", "a.md"],
+    { cwd, encoding: "utf8" },
+  );
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(stderr.trim().split("\n"), [
+    "link-hovercard: no card for gitlab.com/g/p#2: it isn't available, or isn't public",
+    "link-hovercard: no card for gitlab.com/g/p#3: gitlab.com didn't answer, or refused. " +
+      "Its last card, from 2026-01-02T00:00:00Z, is more than 8 days old",
+    "link-hovercard: no card for gitlab.com/g/p#4: gitlab.com didn't answer, or refused",
+  ]);
 });
 
 test("collect asks other services, but doesn't send them the token", async () => {

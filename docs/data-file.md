@@ -50,7 +50,7 @@ If GitHub can't be reached after a few tries, the job fails and the published fi
 
 Another service might not answer, or refuse because of its rate limit, or have a firewall that blocks the
 job. Its items then keep the cards that are already on the `branch`, or in the `out` directory, for up to
-7 days after they were last looked up. After that, or if there's no earlier file, such as in a job that
+8 days after they were last looked up. After that, or if there's no earlier file, such as in a job that
 uploads the file somewhere else, those items have no card until the service answers. An open item whose
 card is more than a day old says when it was last checked.
 
@@ -59,10 +59,14 @@ card is more than a day old says when it was last checked.
 > GitHub repos are left out unless you set `include-private`. Other services are asked without signing
 > in, so they only give public items.
 >
-> If an item is made private later, its title is removed by the next job that looks it up. If its whole
-> site is closed off, so that the job gets no clear answer, that can take 7 days. If a job fails, such as
-> when nothing that your site links to is available, the file stays as it was. To remove a title sooner,
-> edit the file or delete it.
+> If an item is made private later, its title is removed by the next job that looks it up, unless it's on
+> GitHub and you set `include-private`. If its whole site is closed off, so that the job gets no clear
+> answer, that can take 8 days. If a job fails, such as when nothing that your site links to is available,
+> the file stays as it was.
+>
+> To remove a title sooner, delete the whole `branch`, or the file in your `out` directory, and run the job
+> again. Don't delete only the file from the branch, because the Action won't replace a branch that it
+> doesn't recognize.
 >
 > With `include-private`, the Action refuses to publish on a branch of a public repo, or if it can't
 > tell whether the repo is public.
@@ -153,7 +157,7 @@ GITHUB_TOKEN=... npx link-hovercard --out public/link-hovercard docs
 ```
 
 If a service doesn't answer, its items keep the cards that are already in the `--out` directory, for up to
-7 days. If each job starts with an empty one, get the last `cards.json` first, and set `--previous` to the
+8 days. If each job starts with an empty one, get the last `cards.json` first, and set `--previous` to the
 directory that it's in. To see all the options, run `npx link-hovercard --help`.
 
 ## The file's format
@@ -222,7 +226,8 @@ haven't tested thousands. What to expect as a site grows:
 - **Services other than GitHub have lower limits,** because they're asked about one item at a time,
   without signing in. GitLab.com may allow as few as
   [60 an hour](https://docs.gitlab.com/user/gitlab_com/rate_limits/). Items over the limit keep their
-  last card for up to 7 days [if the job has it](#use-the-github-action), and otherwise have none.
+  last card for up to 8 days [if the job has it](#use-the-github-action), and otherwise have none. Each job
+  starts with the items that have waited longest, so they all get a turn.
 
 If your site has thousands of links, or you run into a problem, please
 [open an issue](https://github.com/neilotoole/link-hovercard/issues/new/choose). We could split the cards

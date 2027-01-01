@@ -20,7 +20,7 @@ while IFS= read -r line; do
 done <<<"${INPUT_PATHS}"
 
 # If a service doesn't answer, its items keep the cards that were last published, for
-# up to 7 days.
+# up to 8 days.
 if [[ -n "${INPUT_BRANCH}" ]]; then
   previous="${RUNNER_TEMP}/link-hovercard-previous"
   old=$(git ls-remote origin "refs/heads/${INPUT_BRANCH}" | cut -f 1)

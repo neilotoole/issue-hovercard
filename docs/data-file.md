@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.9
+      - uses: neilotoole/link-hovercard@v0.0.10
         with:
           paths: docs
           branch: link-hovercard
@@ -120,7 +120,7 @@ Write the file to a directory in your site's static files, before the step that 
 cards are then as old as the last build.
 
 ```yaml
-- uses: neilotoole/link-hovercard@v0.0.9
+- uses: neilotoole/link-hovercard@v0.0.10
   with:
     paths: docs
     out: public/link-hovercard
@@ -135,7 +135,7 @@ Upload the `dir` output in a later step. For [Amazon S3](https://aws.amazon.com/
 
 ```yaml
 - id: cards
-  uses: neilotoole/link-hovercard@v0.0.9
+  uses: neilotoole/link-hovercard@v0.0.10
   with:
     paths: docs
 - run: aws s3 cp "$DIR" s3://my-bucket/link-hovercard --recursive --cache-control max-age=300

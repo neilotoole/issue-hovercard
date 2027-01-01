@@ -234,13 +234,12 @@ test("collect keeps the last card if its service doesn't answer", async (t) => {
       [1, 2].map(key),
     );
   }
-  // If nothing answers, the whole file stays as it was.
+  // If nothing answers, there are still the last cards.
   mock.restoreAll();
   mock.method(globalThis, "fetch", async () => new Response("", { status: 429 }));
-  await assert.rejects(
-    collect([file], { previous: { version: 1, checkedAt, cards } }),
-    /available/,
-  );
+  const { data: all } = await collect([file], { previous: { version: 1, checkedAt, cards } });
+  assert.deepEqual(Object.keys(all.cards), [1, 2, 3, 4].map(key));
+  await assert.rejects(collect([file], {}), /available/);
 });
 
 test("collect keeps the last card if a firewall refuses, but not if the service does", async (t) => {
@@ -291,7 +290,7 @@ test("collect doesn't keep a card for more than 8 days", async (t) => {
   const file = path.join(dir, "old.md");
   const key = (id) => `gitlab.com/g/p#${id}`;
   const url = (id) => `https://gitlab.com/g/p/-/issues/${id}`;
-  fs.writeFileSync(file, [1, 2, 3, 4, 5].map(url).join("\n"));
+  fs.writeFileSync(file, [1, 2, 3, 4, 5, 6].map(url).join("\n"));
   mock.method(globalThis, "fetch", async (asked) =>
     asked.endsWith("/1")
       ? Response.json({ title: "new", state: "opened", created_at: issue.createdAt })
@@ -302,6 +301,8 @@ test("collect doesn't keep a card for more than 8 days", async (t) => {
     [key(2)]: { ...old, checkedAt: "2026-01-03T00:00:00Z" },
     [key(3)]: { ...old, checkedAt: "2026-01-02T23:59:59Z" },
     [key(4)]: { ...old, checkedAt: "x" },
+    // This is from a wrong clock. It would otherwise be kept until then.
+    [key(6)]: { ...old, checkedAt: "2099-01-01T00:00:00Z" },
     // This has the file's own time.
     [key(5)]: old,
   };
@@ -318,33 +319,68 @@ test("collect doesn't keep a card for more than 8 days", async (t) => {
   assert.deepEqual(await look(undefined), [[1, 2].map(key), third]);
 });
 
-test("collect asks about the oldest cards first, so that a rate limit doesn't starve any", async (t) => {
+test("collect asks in a random order, so that a rate limit doesn't starve any", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T00:00:00Z") });
+  // A fixed sequence, so that the test always does the same.
+  let seed = 1;
+  t.mock.method(Math, "random", () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  });
   const file = path.join(dir, "limited.md");
   const ids = Array.from({ length: 30 }, (_, i) => 101 + i);
   fs.writeFileSync(file, ids.map((id) => `https://gitlab.com/g/p/-/issues/${id}`).join("\n"));
-  // The first 8 links are dead. They mustn't take most of the limit every time.
-  const live = ids.slice(8).map((id) => `gitlab.com/g/p#${id}`);
+  // The first 12 links are dead, which is more than the limit.
+  const live = ids.slice(12).map((id) => `gitlab.com/g/p#${id}`);
   let left;
+  const answered = new Set();
   mock.method(globalThis, "fetch", async (url) => {
     if (left-- <= 0) {
       return new Response("", { status: 429 });
     }
-    return Number(url.split("/").pop()) <= 108
+    const id = Number(url.split("/").pop());
+    answered.add(id);
+    return id <= 112
       ? new Response("", { status: 404 })
       : Response.json({ title: "t", state: "opened", created_at: issue.createdAt });
   });
-  let previous;
-  for (let day = 1; day <= 30; day++) {
-    left = 10;
-    previous = (await collect([file], { previous })).data;
-    if (day >= 4) {
-      // Every item has had a turn. The file's order doesn't depend on whose it was.
-      const cards = Object.keys(previous.cards).filter((key) => previous.cards[key]);
-      assert.deepEqual(cards, live, `day ${day}`);
+  for (const keep of [true, false]) {
+    answered.clear();
+    let previous;
+    for (let run = 1; run <= 24; run++) {
+      left = 10;
+      const { data } = await collect([file], { previous });
+      // Without an earlier file, such as in a fresh checkout, they get a turn too.
+      previous = keep ? data : undefined;
+      t.mock.timers.tick(60 * 60 * 1000);
     }
-    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    assert.equal(answered.size, ids.length);
+    if (keep) {
+      // The file's order is always the same.
+      const keys = Object.keys(previous.cards).filter((key) => previous.cards[key]);
+      assert.deepEqual(keys, live);
+    }
   }
+});
+
+test("collect keeps the last cards if only dead links are answered", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T00:00:00Z") });
+  const file = path.join(dir, "dead.md");
+  const key = (id) => `gitlab.com/g/p#${id}`;
+  fs.writeFileSync(file, [1, 2].map((id) => `https://gitlab.com/g/p/-/issues/${id}`).join("\n"));
+  mock.method(
+    globalThis,
+    "fetch",
+    async (url) => new Response("", { status: url.endsWith("/1") ? 404 : 429 }),
+  );
+  const old = { type: "issue", state: "open", title: "old" };
+  const look = async (checkedAt) => {
+    const previous = { version: 1, checkedAt, cards: { [key(2)]: old } };
+    return (await collect([file], { previous })).data.cards;
+  };
+  const checkedAt = "2026-01-09T00:00:00Z";
+  assert.deepEqual(await look(checkedAt), { [key(1)]: null, [key(2)]: { ...old, checkedAt } });
+  await assert.rejects(look("2026-01-01T00:00:00Z"), /available/);
 });
 
 test("the command says why an item has no card", () => {

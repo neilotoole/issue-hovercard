@@ -254,7 +254,13 @@ async function lookUpGitHub(refs, { token, includePrivate }) {
 async function lookUpOthers(refs) {
   /** @type {Record<string, Card | null>} */
   const cards = {};
-  const queue = refs.values();
+  // A service with a rate limit may not answer about every item. In a random order,
+  // it isn't always the same ones that miss out, even without an earlier file.
+  const queue = refs
+    .map((ref) => ({ ref, rank: Math.random() }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ ref }) => ref)
+    .values();
   const work = async () => {
     // The workers share the queue, so each item is taken once.
     for (const ref of queue) {
@@ -308,28 +314,15 @@ export async function collect(paths, { token, includePrivate, giteaHosts, previo
   if (refs.length === 0) {
     throw new Error(`no links to issues or PRs in ${paths.join(", ")}`);
   }
-  // A service with a rate limit may not answer about every item, so start with those
-  // that have waited longest. Otherwise, the same ones would miss out each time.
-  const lastTime = (/** @type {Ref} */ { key }) => {
-    // A null is always from the last time, because it isn't kept.
-    const seen = previous?.cards?.[key] === null ? previous : previousCard(previous, key);
-    return Date.parse(seen?.checkedAt) || 0;
-  };
-  const others = refs
-    .filter(({ service }) => service !== "github")
-    .sort((a, b) => lastTime(a) - lastTime(b));
   const [fromGitHub, fromOthers] = await Promise.all([
     lookUpGitHub(
       refs.filter(({ service }) => service === "github"),
       { token, includePrivate },
     ),
-    lookUpOthers(others),
+    lookUpOthers(refs.filter(({ service }) => service !== "github")),
   ]);
   /** @type {Data["cards"]} */
   const found = { ...fromGitHub, ...fromOthers };
-  if (!Object.values(found).some(Boolean)) {
-    throw new Error("none of the linked issues and PRs are available");
-  }
   // This is never an item on GitHub, because if that fails, so does all of this.
   const unanswered = new Set(
     refs.map(({ key }) => key).filter((key) => !Object.hasOwn(found, key)),
@@ -340,13 +333,17 @@ export async function collect(paths, { token, includePrivate, giteaHosts, previo
     const card = previousCard(previous, key);
     if (card) {
       const age = Date.now() - Date.parse(card.checkedAt);
-      // If the time isn't valid, neither is true.
-      if (age <= MAX_KEPT_DAYS * DAY_MS) {
+      // A time far in the future is wrong, and would keep the card until then. If the
+      // time isn't valid, neither of these is true.
+      if (Math.abs(age) <= MAX_KEPT_DAYS * DAY_MS) {
         found[key] = card;
       } else if (age > MAX_KEPT_DAYS * DAY_MS) {
         expired.set(key, card.checkedAt);
       }
     }
+  }
+  if (!Object.values(found).some(Boolean)) {
+    throw new Error("none of the linked issues and PRs are available");
   }
   // Keep the file in a steady order, because the lookups finish in any order.
   const cards = Object.fromEntries(

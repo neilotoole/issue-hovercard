@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { afterEach, mock, test } from "node:test";
 import { cached, parseTTL } from "../src/cache.js";
 import { parseRef } from "../src/ref.js";
@@ -117,6 +118,34 @@ test("fileSource uses a card's own time if it has one", async () => {
   const source = fileSource("/cards.json");
   assert.equal((await source(ref(1))).checkedAt, Date.parse(checkedAt));
   assert.equal((await source(ref(2))).checkedAt, Date.parse("2026-01-05T00:00:00Z"));
+});
+
+// The README promises that new versions of the widget will read version 1 files. If
+// this fails, change the code and not the file.
+test("fileSource reads every kind of card in a version 1 file", async () => {
+  const body = JSON.parse(fs.readFileSync(new URL("cards-v1.json", import.meta.url), "utf8"));
+  mockFetch({ body });
+  const source = chain([fileSource("/cards.json")]);
+  // Start from links, because their keys have to stay the same too.
+  const links = {
+    "https://github.com/A/b/pull/1": "a/b#1",
+    "https://github.com/a/b/pull/2": "a/b#2",
+    "https://github.com/a/b/issues/3": "a/b#3",
+    "https://github.com/a/b/issues/4": "a/b#4",
+    "https://github.com/a/b/issues/5": "a/b#5",
+    "https://gitlab.com/g/p/-/issues/1": "gitlab.com/g/p#1",
+    "https://gitlab.com/g/p/-/issues/2": "gitlab.com/g/p#2",
+    "https://gitlab.com/g/p/-/merge_requests/2": "gitlab.com/g/p!2",
+    "https://codeberg.org/o/r/pulls/3": "codeberg.org/o/r#3",
+    "https://bitbucket.org/o/r/pull-requests/4": "bitbucket.org/o/r#4",
+    "https://x.org/jira/browse/ABC-4": "x.org/jira/abc-4",
+  };
+  assert.deepEqual(Object.values(links).sort(), Object.keys(body.cards).sort());
+  for (const [link, key] of Object.entries(links)) {
+    const want = body.cards[key];
+    const checkedAt = Date.parse(want?.checkedAt ?? body.checkedAt);
+    assert.deepEqual(await source(parseRef(link)), want && { card: want, checkedAt }, link);
+  }
 });
 
 test("fileSource reads a file with no version, but not a newer version", async () => {

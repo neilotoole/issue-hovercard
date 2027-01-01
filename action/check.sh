@@ -35,7 +35,7 @@ response=$(curl --silent --show-error --max-time 20 --retry 3 --output /dev/null
 status="${response##*$'\n'}"
 if [[ "${status}" == 200 ]]; then
   echo "link-hovercard: include-private would publish private titles on a public branch." \
-    'To do that anyway, leave out "branch" and publish the "file" output yourself.' >&2
+    'To do that anyway, leave out "branch" and publish the "dir" output yourself.' >&2
   exit 1
 fi
 # A proxy can also answer 401.

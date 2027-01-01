@@ -74,32 +74,33 @@ jobs:
         uses: ./
         with:
           paths: demo
-          out: new dir/link-hovercard-data.json
+          out: new dir/link-hovercard
       # PowerShell shows that the paths work outside the Action's own shell.
       - shell: pwsh
         run: |
-          $data = Get-Content -Raw $env:DATA | ConvertFrom-Json -AsHashtable
+          $data = Get-Content -Raw (Join-Path $env:DATA "cards.json") | ConvertFrom-Json -AsHashtable
           $count = @($data.cards.Values | Where-Object { $_ }).Count
           if ($data.version -ne 1 -or $count -lt 6) { throw "only $count cards" }
-          $expected = Join-Path $PWD "new dir" "link-hovercard-data.json"
-          if ($env:OUT -ne $expected) { throw "file is $env:OUT, not $expected" }
-          if (-not (Test-Path -LiteralPath $expected)) { throw "$expected doesn't exist" }
+          $expected = Join-Path $PWD "new dir" "link-hovercard"
+          if ($env:OUT -ne $expected) { throw "dir is $env:OUT, not $expected" }
+          $file = Join-Path $expected "cards.json"
+          if (-not (Test-Path -LiteralPath $file)) { throw "$file doesn't exist" }
         env:
-          DATA: ${{ steps.data.outputs.file }}
-          OUT: ${{ steps.out.outputs.file }}
+          DATA: ${{ steps.data.outputs.dir }}
+          OUT: ${{ steps.out.outputs.dir }}
       # This repo is public, so this must stop before it looks anything up.
       - id: private
         continue-on-error: true
         uses: ./
         with:
           paths: demo
-          out: private.json
+          out: private
           branch: link-hovercard
           include-private: true
       - shell: bash
         run: |
           test "${OUTCOME}" = failure
-          test ! -e private.json
+          test ! -e private
           if action/check.sh 2>message; then exit 1; fi
           cat message
           grep -q "private titles on a public branch" message

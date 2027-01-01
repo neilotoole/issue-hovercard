@@ -18,7 +18,7 @@ Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.9"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.10"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -69,7 +69,7 @@ own, use this instead, which calls `init` with the options that you want:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.9/dist/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.10/dist/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -179,7 +179,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.9
+      - uses: neilotoole/link-hovercard@v0.0.10
         with:
           paths: docs
           branch: link-hovercard

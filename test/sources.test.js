@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { afterEach, mock, test } from "node:test";
 import { cached, parseTTL } from "../src/cache.js";
 import { parseRef } from "../src/ref.js";
@@ -117,6 +118,19 @@ test("fileSource uses a card's own time if it has one", async () => {
   const source = fileSource("/cards.json");
   assert.equal((await source(ref(1))).checkedAt, Date.parse(checkedAt));
   assert.equal((await source(ref(2))).checkedAt, Date.parse("2026-01-05T00:00:00Z"));
+});
+
+// The README promises that new versions of the widget will read version 1 files. If
+// this fails, change the code and not the file.
+test("fileSource reads every kind of card in a version 1 file", async () => {
+  const body = JSON.parse(fs.readFileSync(new URL("cards-v1.json", import.meta.url), "utf8"));
+  mockFetch({ body });
+  const source = chain([fileSource("/cards.json")]);
+  for (const [key, want] of Object.entries(body.cards)) {
+    const found = await source(/** @type {any} */ ({ key }));
+    const checkedAt = Date.parse(want?.checkedAt ?? body.checkedAt);
+    assert.deepEqual(found, want && { card: want, checkedAt }, key);
+  }
 });
 
 test("fileSource reads a file with no version, but not a newer version", async () => {

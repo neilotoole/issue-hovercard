@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Replace a branch with one commit that holds only link-hovercard-data.json.
+# Replace a branch with one commit that holds only the cards.json in a directory.
 #
-# Usage: publish.sh FILE BRANCH
+# Usage: publish.sh DIR BRANCH
 #
 # The branch never has more than one commit, so frequent runs don't add to the
 # repo's history. This doesn't touch the working tree, index or current branch.
 set -euo pipefail
 
-file="${1:?Usage: publish.sh FILE BRANCH}"
-branch="${2:?Usage: publish.sh FILE BRANCH}"
-name="link-hovercard-data.json"
+dir="${1:?Usage: publish.sh DIR BRANCH}"
+branch="${2:?Usage: publish.sh DIR BRANCH}"
+name="cards.json"
 ref="refs/heads/${branch}"
 
 git check-ref-format "${ref}" || {
@@ -33,7 +33,7 @@ export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
 export GIT_COMMITTER_EMAIL="${GIT_AUTHOR_EMAIL}"
 
 # If the file is in the repo, its .gitattributes could change what's published.
-blob=$(git hash-object -w --no-filters "${file}")
+blob=$(git hash-object -w --no-filters "${dir}/${name}")
 tree=$(printf '100644 blob %s\t%s\n' "${blob}" "${name}" | git mktree)
 # Hosts such as Netlify could otherwise try to build a site from this branch.
 commit=$(git commit-tree "${tree}" -m "Update ${name} [skip ci]")

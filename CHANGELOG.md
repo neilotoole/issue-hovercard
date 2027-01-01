@@ -2,6 +2,25 @@
 
 The changes in each version that affect users. Until v1.0.0, any version can have breaking changes.
 
+## v0.0.8 - 2026-12-31
+
+### Added
+
+- A promise about the data file: new versions of the widget will always read version 1 files, which is
+  today's format. The Action and the command won't write another format unless you ask them to.
+  ([#18](https://github.com/neilotoole/link-hovercard/pull/18))
+
+### Changed
+
+- **Breaking:** the data file is now `cards.json`, in a directory of its own. If there are ever more files,
+  they can go next to it, without a change to your site's redirects.
+  ([#18](https://github.com/neilotoole/link-hovercard/pull/18))
+  - With `branch`, the Action writes `cards.json` instead of `link-hovercard-data.json`. Change the URL
+    in your `sources` and redirects, and delete the old branch or use a new one, because the Action
+    doesn't replace a branch that has any other file.
+  - `out`, and the command's `--out` and `--previous`, are directories instead of files.
+  - The Action's `file` output is replaced by `dir`.
+
 ## v0.0.7 - 2026-12-31
 
 ### Added

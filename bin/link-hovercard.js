@@ -6,34 +6,39 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { collect } from "../src/collect.js";
 
-const USAGE = `Usage: link-hovercard --out FILE [OPTION]... PATH...
+// The file's name in the --out directory. If the cards are ever split into more
+// files, this is still the one that a page loads first.
+const FILE_NAME = "cards.json";
+
+const USAGE = `Usage: link-hovercard --out DIR [OPTION]... PATH...
 
 Look up the issues and PRs that the files in each PATH link to, and write their
-cards to FILE, for the link-hovercard script to use as a source. This finds
-links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
+cards to DIR/${FILE_NAME}, for the link-hovercard script to use as a source. This
+finds links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
 
-  --out FILE          The JSON file to write.
+  --out DIR           The directory to write ${FILE_NAME} in. It must be only for this.
   --gitea-host HOST   A host that runs Gitea or Forgejo, such as git.example.com.
                       Codeberg and gitea.com are already known. Can be repeated.
-  --previous FILE     An earlier version of the file. If a service other than GitHub
-                      doesn't answer, its items keep their cards from there. By
-                      default, this is the file that's about to be replaced.
+  --previous DIR      A directory that this wrote earlier. If a service other than
+                      GitHub doesn't answer, its items keep their cards from there.
+                      By default, this is the --out directory.
   --include-private   Include items in GitHub repos that aren't public. Anyone who
-                      can read FILE can then read their titles.
+                      can read ${FILE_NAME} can then read their titles.
   --help              Show this help.
 
 If there are links to GitHub, set GITHUB_TOKEN to a GitHub token. Other services
 are asked without signing in, so only their public items have cards. On any
-error, FILE isn't changed.
+error, ${FILE_NAME} isn't changed.
 `;
 
 /**
  * Read an earlier data file. Without one, the only loss is the cards of a service
  * that doesn't answer, so a problem with it isn't an error.
- * @param {string} file
+ * @param {string} dir
  * @param {boolean} expected Whether the file should exist.
  */
-function readPrevious(file, expected) {
+function readPrevious(dir, expected) {
+  const file = path.join(dir, FILE_NAME);
   if (!expected && !fs.existsSync(file)) {
     return undefined;
   }
@@ -65,14 +70,19 @@ async function main() {
   if (!values.out || positionals.length === 0) {
     throw new Error("--out and at least one path are required; see --help");
   }
+  // Before v0.0.8, this was a file.
+  if (/\.json$/i.test(values.out)) {
+    throw new Error(`--out is a directory, to write ${FILE_NAME} in, but got ${values.out}`);
+  }
   const { data, refs, unanswered } = await collect(positionals, {
     token,
     includePrivate: values["include-private"],
     giteaHosts: values["gitea-host"],
     previous: readPrevious(values.previous ?? values.out, values.previous !== undefined),
   });
-  fs.mkdirSync(path.dirname(values.out), { recursive: true });
-  fs.writeFileSync(values.out, `${JSON.stringify(data, null, 1)}\n`);
+  const file = path.join(values.out, FILE_NAME);
+  fs.mkdirSync(values.out, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
   for (const { key, host } of refs) {
     const card = data.cards[key];
     const why = unanswered.has(key)
@@ -85,7 +95,7 @@ async function main() {
     }
   }
   const count = Object.values(data.cards).filter(Boolean).length;
-  console.log(`link-hovercard: wrote ${count} cards for ${refs.length} items to ${values.out}`);
+  console.log(`link-hovercard: wrote ${count} cards for ${refs.length} items to ${file}`);
 }
 
 main().catch((err) => {

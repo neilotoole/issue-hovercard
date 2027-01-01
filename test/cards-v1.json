@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "checkedAt": "2026-12-31T12:00:00.000Z",
+  "cards": {
+    "a/b#1": {
+      "type": "pr",
+      "state": "merged",
+      "title": "Add a thing",
+      "author": "alice",
+      "date": "2026-01-03T12:00:00Z",
+      "additions": 10,
+      "deletions": 2
+    },
+    "a/b#2": { "type": "pr", "state": "draft", "title": "Start a thing" },
+    "a/b#3": { "type": "issue", "state": "not_planned", "title": "No" },
+    "a/b#4": { "type": "issue", "state": "duplicate", "title": "Again" },
+    "a/b#5": null,
+    "gitlab.com/g/p#1": { "type": "issue", "state": "closed", "title": "Fixed" },
+    "gitlab.com/g/p#2": {
+      "type": "issue",
+      "state": "open",
+      "title": "Kept from an earlier run",
+      "checkedAt": "2026-12-01T12:00:00.000Z"
+    },
+    "x.org/jira/abc-4": {
+      "type": "issue",
+      "state": "done",
+      "label": "Released",
+      "title": "Shipped"
+    }
+  }
+}

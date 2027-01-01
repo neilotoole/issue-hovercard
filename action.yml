@@ -13,13 +13,13 @@ inputs:
     required: true
   out:
     description: >-
-      Where to write the file, such as public/link-hovercard-data.json. By default, it's in a
-      temporary directory.
+      The directory to write cards.json in, such as public/link-hovercard. It must be
+      only for this. By default, it's a temporary directory.
     default: ""
   branch:
     description: >-
-      Publish the data as link-hovercard-data.json on this branch, replacing the branch's
-      last commit. Use a branch only for this. If it's empty, nothing is published.
+      Publish the data as cards.json on this branch, replacing the branch's last commit.
+      Use a branch only for this. If it's empty, nothing is published.
     default: ""
   gitea-hosts:
     description: >-
@@ -37,9 +37,9 @@ inputs:
     default: ${{ github.token }}
 
 outputs:
-  file:
-    description: The path of the JSON file.
-    value: ${{ steps.collect.outputs.file }}
+  dir:
+    description: The full path of the directory that cards.json is in.
+    value: ${{ steps.collect.outputs.dir }}
 
 runs:
   using: composite
@@ -61,5 +61,5 @@ runs:
       shell: bash
       env:
         INPUT_BRANCH: ${{ inputs.branch }}
-        INPUT_FILE: ${{ steps.collect.outputs.file }}
-      run: '"${GITHUB_ACTION_PATH}/action/publish.sh" "${INPUT_FILE}" "${INPUT_BRANCH}"'
+        INPUT_DIR: ${{ steps.collect.outputs.dir }}
+      run: '"${GITHUB_ACTION_PATH}/action/publish.sh" "${INPUT_DIR}" "${INPUT_BRANCH}"'

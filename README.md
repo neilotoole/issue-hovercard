@@ -18,7 +18,7 @@ Add this to your page:
 
 ```html
 <script type="module"
-  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.7"></script>
+  src="https://cdn.jsdelivr.net/npm/link-hovercard@0.0.8"></script>
 ```
 
 That's all. Links to public issues and PRs now have cards, including links that are added to the page
@@ -50,7 +50,7 @@ own, use this instead, which calls `init` with the options that you want:
 
 ```html
 <script type="module">
-  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.7/dist/core.js";
+  import { init } from "https://cdn.jsdelivr.net/npm/link-hovercard@0.0.8/dist/core.js";
 
   init({ cache: { ttl: "1h" } });
 </script>
@@ -89,8 +89,8 @@ Each source is one of these:
 If a source fails or returns `undefined`, the next one is tried. If it returns `null`, there's no card.
 
 ```js
-init({ sources: ["/link-hovercard-data.json", "live"] }); // your file, then a live lookup
-init({ sources: ["/link-hovercard-data.json"] }); // only your file
+init({ sources: ["/link-hovercard/cards.json", "live"] }); // your file, then a live lookup
+init({ sources: ["/link-hovercard/cards.json"] }); // only your file
 init({ sources: [(ref) => lookUp(ref)] }); // your own function
 ```
 
@@ -155,27 +155,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: neilotoole/link-hovercard@v0.0.7
+      - uses: neilotoole/link-hovercard@v0.0.8
         with:
           paths: docs
           branch: link-hovercard
 ```
 
-| Input             | Default            | Description                                                                                      |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
-| `paths`           | Required           | The files and directories to search for links, one per line.                                     |
-| `out`             | A temporary file   | Where to write the file, such as `public/link-hovercard-data.json`.                              |
-| `branch`          | None               | Publish the data as `link-hovercard-data.json` on this branch, which must be only for this file. |
-| `gitea-hosts`     | None               | Hosts that run Gitea or Forgejo, one per line.                                                   |
-| `include-private` | `false`            | Include items in GitHub repos that aren't public.                                                |
-| `token`           | The workflow's own | The token to look up items on GitHub with. It isn't sent to other services.                      |
+| Input             | Default               | Description                                                                                        |
+| ----------------- | --------------------- | -------------------------------------------------------------------------------------------------- |
+| `paths`           | Required              | The files and directories to search for links, one per line.                                       |
+| `out`             | A temporary directory | The directory to write `cards.json` in, such as `public/link-hovercard`. It must be only for this. |
+| `branch`          | None                  | Publish the data as `cards.json` on this branch, which must be only for this file.                 |
+| `gitea-hosts`     | None                  | Hosts that run Gitea or Forgejo, one per line.                                                     |
+| `include-private` | `false`               | Include items in GitHub repos that aren't public.                                                  |
+| `token`           | The workflow's own    | The token to look up items on GitHub with. It isn't sent to other services.                        |
 
-The `file` output is the full path of the JSON file.
+The `dir` output is the full path of the directory that `cards.json` is in.
 
 If GitHub can't be reached after a few tries, the job fails and the published file stays as it was. If
 another service doesn't answer, or refuses because of its rate limit, its items keep the cards that are
-already on the `branch`, or in the `out` file if there's one. An open item whose card is more than a day
-old says when it was last checked.
+already on the `branch`, or in the `out` directory. An open item whose card is more than a day old says
+when it was last checked.
 
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal
@@ -198,48 +198,51 @@ asks for it. For example, if your site is hosted on [Netlify](https://www.netlif
 its [`_redirects`](https://docs.netlify.com/manage/routing/redirects/overview/) file:
 
 ```text
-/link-hovercard-data.json https://raw.githubusercontent.com/OWNER/REPO/link-hovercard/link-hovercard-data.json 200
+/link-hovercard/* https://raw.githubusercontent.com/OWNER/REPO/link-hovercard/:splat 200
 ```
 
-`OWNER/REPO` is your repo, and `link-hovercard` is the branch from the workflow above.
+`OWNER/REPO` is your repo, and the `link-hovercard` after it is the branch from the workflow above. The
+file is then at `/link-hovercard/cards.json` on your site, which is what to use as the
+[source](#sources).
 
-If your host can't do that, use the `raw.githubusercontent.com` URL as the source. Readers' browsers
-then contact GitHub, but the limit of 60 an hour doesn't apply.
+If your host can't do that, use the file's URL on GitHub as the source, which is
+`https://raw.githubusercontent.com/OWNER/REPO/link-hovercard/cards.json`. Readers' browsers then contact
+GitHub, but the limit of 60 an hour doesn't apply.
 
 Neither works if the repo is private, so use one of the other ways.
 
 #### In your site's build
 
-Write the file to your site's directory of static files, before the step that builds the site. The
+Write the file to a directory in your site's static files, before the step that builds the site. The
 cards are then as old as the last build.
 
 ```yaml
-- uses: neilotoole/link-hovercard@v0.0.7
+- uses: neilotoole/link-hovercard@v0.0.8
   with:
     paths: docs
-    out: public/link-hovercard-data.json
+    out: public/link-hovercard
 ```
 
 On GitLab CI, or anywhere else with Node 22 or later, run the command instead. `GITHUB_TOKEN` is needed
 only if you link to GitHub.
 
 ```bash
-GITHUB_TOKEN=... npx link-hovercard --out public/link-hovercard-data.json docs
+GITHUB_TOKEN=... npx link-hovercard --out public/link-hovercard docs
 ```
 
 #### On S3, or anywhere else
 
-Upload the `file` output in a later step. For [Amazon S3](https://aws.amazon.com/s3/), after a step that
+Upload the `dir` output in a later step. For [Amazon S3](https://aws.amazon.com/s3/), after a step that
 [signs in to AWS](https://github.com/aws-actions/configure-aws-credentials):
 
 ```yaml
 - id: cards
-  uses: neilotoole/link-hovercard@v0.0.7
+  uses: neilotoole/link-hovercard@v0.0.8
   with:
     paths: docs
-- run: aws s3 cp "$FILE" s3://my-bucket/link-hovercard-data.json --cache-control max-age=300
+- run: aws s3 cp "$DIR" s3://my-bucket/link-hovercard --recursive --cache-control max-age=300
   env:
-    FILE: ${{ steps.cards.outputs.file }}
+    DIR: ${{ steps.cards.outputs.dir }}
 ```
 
 Everyone must be able to read the file. If your site is at `https://example.com` and the file is
@@ -254,20 +257,40 @@ For [Cloudflare R2](https://developers.cloudflare.com/r2/) and other services th
 `--endpoint-url`. A file attached to a GitHub release doesn't work, because GitHub doesn't let other
 websites' pages read it.
 
+### The file's format
+
+`cards` has a [card](#sources) for each item, or `null` for one that isn't available:
+
+```json
+{
+  "version": 1,
+  "checkedAt": "2026-12-31T12:00:00.000Z",
+  "cards": {
+    "octocat/hello-world#1": { "type": "issue", "state": "open", "title": "Say hello" },
+    "gitlab.com/group/project#2": null
+  }
+}
+```
+
+New versions of the widget will always be able to read version 1 files. If there's ever another format,
+the Action and the command won't write it unless you ask them to.
+
 ### How many links it can handle
 
 The largest site that we know uses this links to about 60 issues and PRs. Hundreds should be fine, but we
 haven't tested thousands. What to expect as a site grows:
 
-- **The file gets bigger.** Each card adds about 240 bytes, or 50 compressed. A reader's browser
-  downloads the whole file the first time they point at a link.
+- **The file gets bigger.** A reader's browser downloads the whole file the first time they point at a
+  link. With 1,000 cards, that's about 45 KB compressed, and with 5,000, about 220 KB. Most web hosts
+  compress JSON files, but S3 doesn't.
 - **Services other than GitHub have lower limits,** because they're asked about one item at a time,
   without signing in. GitLab.com may allow as few as
   [60 an hour](https://docs.gitlab.com/user/gitlab_com/rate_limits/). Items over the limit keep their
   last card, or have none if they've never been looked up.
 
-If you run into a problem, please
-[open an issue](https://github.com/neilotoole/link-hovercard/issues/new/choose).
+If your site has thousands of links, or you run into a problem, please
+[open an issue](https://github.com/neilotoole/link-hovercard/issues/new/choose). We could split the cards
+into many small files, but we'd like to know that someone needs it first.
 
 ## Security
 

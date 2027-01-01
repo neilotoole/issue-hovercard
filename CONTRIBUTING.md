@@ -41,6 +41,12 @@ Some things to keep to:
 
 CI has to pass before a pull request can be merged.
 
+## Changing the data file
+
+The README promises that new versions of the widget will always read version 1 data files, and that the
+Action and the command won't write another format unless they're asked to. A test reads
+`test/cards-v1.json` to check the first part, so don't change that file to make the test pass.
+
 ## Releasing a version
 
 1. Set the version in `package.json`, with `npm version --no-git-tag-version 1.2.3`, and in the

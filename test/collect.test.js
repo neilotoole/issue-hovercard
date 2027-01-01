@@ -309,14 +309,18 @@ test("the command checks its arguments", () => {
     });
   assert.match(run(["--help"]).stdout, /^Usage/);
   assert.match(run(["docs"]).stderr, /--out/);
-  const noToken = run(["--out", path.join(dir, "x.json"), dir]);
+  const noToken = run(["--out", path.join(dir, "x"), dir]);
   assert.match(noToken.stderr, /GitHub token/);
   assert.equal(noToken.status, 1);
-  const missing = run(["--previous", "none.json", "--out", "x.json", dir]);
-  assert.match(missing.stderr, /can't use the earlier cards in none\.json/);
+  const missing = run(["--previous", "none", "--out", "x", dir]);
+  assert.match(missing.stderr, /can't use the earlier cards in none[\\/]cards\.json/);
+  // It was a file before v0.0.8.
+  const file = run(["--out", "public/data.json", dir]);
+  assert.match(file.stderr, /--out is a directory/);
+  assert.equal(file.status, 1);
 });
 
-test("the Action writes the file where its inputs say", () => {
+test("the Action writes cards.json where its inputs say", () => {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(dir, "action-")));
   fs.writeFileSync(path.join(repo, "a.md"), "https://github.com/o/private/issues/1");
   // Run the real command, with an answer from GitHub about a private repo.
@@ -350,21 +354,21 @@ test("the Action writes the file where its inputs say", () => {
     });
     return { status, stderr, output: fs.readFileSync(output, "utf8") };
   };
-  for (const [out, file] of [
-    ["", path.join(repo, "temp/link-hovercard-data.json")],
-    ["new dir/sub/cards.json", path.join(repo, "new dir/sub/cards.json")],
-    [path.join(repo, "full.json"), path.join(repo, "full.json")],
-    ["c:cards.json", path.join(repo, "c:cards.json")],
+  for (const [out, written] of [
+    ["", path.join(repo, "temp/link-hovercard")],
+    ["new dir/sub", path.join(repo, "new dir/sub")],
+    [path.join(repo, "full"), path.join(repo, "full")],
+    ["c:cards", path.join(repo, "c:cards")],
   ]) {
     const { status, stderr, output } = run({ INPUT_OUT: out });
     assert.equal(status, 0, stderr);
-    assert.equal(output, `file=${file}\n`);
-    const { cards } = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(output, `dir=${written}\n`);
+    const { cards } = JSON.parse(fs.readFileSync(path.join(written, "cards.json"), "utf8"));
     assert.equal(cards["o/private#1"].title, "Secret");
   }
   assert.equal(run({ INPUT_INCLUDE_PRIVATE: "True" }).status, 0);
   assert.match(run({ INPUT_INCLUDE_PRIVATE: "false" }).stderr, /available/);
-  const { status, stderr, output } = run({ INPUT_OUT: "cards.json\n" });
+  const { status, stderr, output } = run({ INPUT_OUT: "cards\n" });
   assert.equal(status, 1);
   assert.match(stderr, /line break/);
   assert.equal(output, "");
@@ -407,7 +411,7 @@ test("the Action keeps published cards if a service doesn't answer", () => {
     // Each run of a workflow starts with an empty directory.
     fs.rmSync(temp, { recursive: true });
     fs.mkdirSync(temp);
-    const file = path.join(temp, "link-hovercard-data.json");
+    const out = path.join(temp, "link-hovercard");
     const bash = (script, ...args) =>
       spawnSync("bash", [path.join(root, "action", script), ...args], {
         cwd: work,
@@ -416,9 +420,10 @@ test("the Action keeps published cards if a service doesn't answer", () => {
       });
     const { status, stderr } = bash("collect.sh");
     assert.equal(status, 0, stderr);
-    const published = bash("publish.sh", file, "cards");
+    const published = bash("publish.sh", out, "cards");
     assert.equal(published.status, 0, published.stderr);
-    return { stderr, data: JSON.parse(fs.readFileSync(file, "utf8")) };
+    const data = JSON.parse(fs.readFileSync(path.join(out, "cards.json"), "utf8"));
+    return { stderr, data };
   };
   const key = "down.example/g/p#2";
   // There's no branch yet.
@@ -527,10 +532,11 @@ test("publish.sh replaces only a branch that it made", () => {
   git("push", "-q", "origin", "main");
   const main = git("rev-parse", "HEAD");
 
-  const publish = (branch, text, file = path.join(dir, "data.json")) => {
-    fs.writeFileSync(file, text);
+  const publish = (branch, text, out = path.join(dir, "published")) => {
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, "cards.json"), text);
     const script = path.join(root, "action/publish.sh");
-    return spawnSync("bash", [script, file, branch], {
+    return spawnSync("bash", [script, out, branch], {
       cwd: work,
       encoding: "utf8",
     });
@@ -539,17 +545,17 @@ test("publish.sh replaces only a branch that it made", () => {
     const { status, stderr } = publish("link-hovercard", text);
     assert.equal(status, 0, stderr);
     git("fetch", "-q", "--force", "origin", "link-hovercard:got");
-    assert.equal(git("show", "got:link-hovercard-data.json"), text);
+    assert.equal(git("show", "got:cards.json"), text);
     assert.equal(git("rev-list", "--count", "got"), "1");
   }
   // The repo's own filters, such as Git LFS, don't change what's published.
   git("config", "filter.upper.clean", "tr a-z A-Z");
   fs.writeFileSync(path.join(work, ".git/info/attributes"), "*.json filter=upper");
-  const inRepo = path.join(work, "cards.json");
+  const inRepo = path.join(work, "public");
   assert.equal(publish("link-hovercard", "lower", inRepo).status, 0);
   git("fetch", "-q", "--force", "origin", "link-hovercard:got");
-  assert.equal(git("show", "got:link-hovercard-data.json"), "lower");
-  fs.rmSync(inRepo);
+  assert.equal(git("show", "got:cards.json"), "lower");
+  fs.rmSync(inRepo, { recursive: true });
 
   assert.match(publish("main", "three").stderr, /wasn't replaced/);
   assert.equal(git("ls-remote", "origin", "refs/heads/main").split("\t")[0], main);

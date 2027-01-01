@@ -330,10 +330,52 @@ test("the status icon is the size it was drawn for, so it's sharp", async ({ pag
   const drawn = (await icon.getAttribute("viewBox")).split(" ").map(Number);
   await expect(icon).toHaveCSS("width", `${drawn[2]}px`);
   await expect(icon).toHaveCSS("height", `${drawn[3]}px`);
-  // A fraction of a pixel here would put the icon off center.
-  await expect(state).toHaveCSS("line-height", "16px");
-  expect((await state.boundingBox()).height).toBeCloseTo(20, 2);
 });
+
+for (const rootSize of [16, 18, 20]) {
+  test(`the status is a whole number of pixels high at ${rootSize}px`, async ({ page }) => {
+    const style = `<style>html { font-size: ${rootSize}px }</style>`;
+    await openPage(page, style + LINKS + DROP_IN);
+    await page.hover("#pr");
+    const state = page.locator(CARD).locator(".state");
+    // A fraction of a pixel here would put the icon off center.
+    await expect(state).toHaveCSS("line-height", `${rootSize}px`);
+    expect((await state.boundingBox()).height).toBeCloseTo(rootSize + 4, 2);
+  });
+}
+
+for (const width of [1280, 320]) {
+  test(`a long status stays in the card on a ${width}px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    const label = "Waiting for approval from the security and compliance review team";
+    const source = `(ref) => ref.type === "pr"
+      ? { type: "pr", state: "merged", title: "Add a thing" }
+      : { type: "issue", state: "open", title: "Fix a thing", label: "${label}" }`;
+    await openPage(
+      page,
+      `<p style="margin: 200px 20px">
+        <a id="long" href="https://github.com/a/b/issues/1">long status</a>
+        <a id="short" href="https://github.com/${"long-owner".repeat(3)}/${"long-repo".repeat(6)}/pull/2">short status</a>
+      </p>${core(`{ sources: [${source}] }`)}`,
+    );
+    const card = page.locator(CARD);
+    const state = card.locator(".state");
+
+    await page.hover("#long");
+    await expect(state).toHaveText(label);
+    const box = await card.locator(".card").boundingBox();
+    const pill = await state.boundingBox();
+    expect(pill.x + pill.width).toBeLessThanOrEqual(box.x + box.width - 14);
+    // Neither the icon nor the reference is squeezed.
+    expect((await state.locator("svg").boundingBox()).width).toBeCloseTo(16, 2);
+    expect((await card.locator(".ref").boundingBox()).height).toBeLessThan(25);
+
+    // A long reference wraps, rather than a short status.
+    await page.hover("#short");
+    await expect(state).toHaveText("Merged");
+    expect((await state.boundingBox()).height).toBeCloseTo(20, 2);
+  });
+}
 
 test("the status has a tint of its color, which a site can change", async ({ page }) => {
   const style = "<style>:root { --link-hovercard-merged: rgb(0, 0, 255) }</style>";
@@ -461,8 +503,10 @@ async function expectAccessible(page) {
   return passes;
 }
 
-for (const theme of ["light", "dark"]) {
-  test(`axe finds no problems with any state's ${theme} card`, async ({ page }) => {
+for (const [theme, text] of [["light"], ["dark"], ["light", "#59636e"], ["dark", "#9198a1"]]) {
+  const name = `${theme} card${text ? " with a softer text color" : ""}`;
+  test(`axe finds no problems with any state's ${name}`, async ({ page }) => {
+    const style = text ? `<style>:root { --link-hovercard-text: ${text} }</style>` : "";
     const states = ["open", "draft", "merged", "closed", "not_planned", "duplicate", "done"];
     const links = states.map(
       (state, i) => `<a id="${state}" href="https://github.com/a/b/pull/${i}">${state}</a>`,
@@ -473,7 +517,7 @@ for (const theme of ["light", "dark"]) {
     })`;
     await openPage(
       page,
-      `<p style="margin: 200px 100px">${links.join(" ")}</p>
+      `${style}<p style="margin: 200px 100px">${links.join(" ")}</p>
       ${core(`{ theme: "${theme}", sources: [${source}] }`)}`,
     );
     for (const state of states) {

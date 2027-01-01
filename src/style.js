@@ -15,6 +15,8 @@ export const CSS = `
   --open: var(--link-hovercard-open, #1a7f37);
   --merged: var(--link-hovercard-merged, #8250df);
   --closed: var(--link-hovercard-closed, #cf222e);
+  /* Mixed into a status label, for contrast. A site can't change it. */
+  --ink: #1f2328;
 
   /* A site's reset, such as "* { margin: 0 }", applies to this element, but not
      to the ones inside it. In a shadow root, !important beats the site's styles. */
@@ -59,6 +61,7 @@ export const CSS = `
   --open: var(--link-hovercard-open, #3fb950);
   --merged: var(--link-hovercard-merged, #ab7df8);
   --closed: var(--link-hovercard-closed, #f85149);
+  --ink: #f0f6fc;
 }
 
 .header {
@@ -76,23 +79,27 @@ export const CSS = `
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
+  box-sizing: border-box;
+  /* A longer status wraps, and leaves room for the reference beside it. */
+  max-width: min(calc(240 * var(--u)), 60vw);
   gap: calc(4 * var(--u));
-  padding: var(--u) calc(8 * var(--u));
-  /* The text color keeps the label readable on the tint, in light and dark. */
-  color: color-mix(in srgb, var(--state) 80%, var(--text));
+  padding: 1px calc(8 * var(--u));
+  /* The ink keeps the label readable on the tint, in light and dark. */
+  color: color-mix(in srgb, var(--state) 80%, var(--ink));
   background: color-mix(in srgb, var(--state) 15%, transparent);
   /* A high contrast mode removes the tint, and makes this border visible. */
   border: 1px solid transparent;
   border-radius: 2em;
   font-size: calc(12 * var(--u));
   font-weight: 700;
-  /* A whole number, so that the pill is the same height on every card, with the
-     icon in the middle. */
+  /* This is the root font size, or 16px if that's larger. So if the root font size
+     is a whole number of pixels, the pill's height is too, with the icon in the
+     middle. */
   line-height: calc(16 * var(--u));
 }
 
 /* The size that the icons were drawn for. At another, their lines are blurred. */
-.state svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: currentcolor; }
+.state svg { flex-shrink: 0; width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: currentcolor; }
 .state.open { --state: var(--open); }
 .state.merged, .state.done { --state: var(--merged); }
 .state.closed { --state: var(--closed); }

@@ -321,6 +321,20 @@ for (const [name, rootSize, scale] of [
   });
 }
 
+test("the status icon is the size it was drawn for, so it's sharp", async ({ page }) => {
+  await openPage(page, LINKS + DROP_IN);
+  await page.hover("#pr");
+  const state = page.locator(CARD).locator(".state");
+  await expect(state).toBeVisible();
+  const icon = state.locator("svg");
+  const drawn = (await icon.getAttribute("viewBox")).split(" ").map(Number);
+  await expect(icon).toHaveCSS("width", `${drawn[2]}px`);
+  await expect(icon).toHaveCSS("height", `${drawn[3]}px`);
+  // A fraction of a pixel here would put the icon off center.
+  await expect(state).toHaveCSS("line-height", "16px");
+  expect((await state.boundingBox()).height).toBeCloseTo(20, 2);
+});
+
 for (const [name, style, colorScheme, theme] of [
   ["a light page on a dark system", "", "dark", "light"],
   ["a dark page on a light system", "body { background: #0d1117 }", "light", "dark"],

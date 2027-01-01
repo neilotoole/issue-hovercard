@@ -82,9 +82,13 @@ export const CSS = `
   border-radius: 2em;
   font-size: calc(12 * var(--u));
   font-weight: 700;
+  /* A whole number, so that the pill is the same height on every card, with the
+     icon in the middle. */
+  line-height: calc(16 * var(--u));
 }
 
-.state svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: currentcolor; }
+/* The size that the icons were drawn for. At another, their lines are blurred. */
+.state svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: currentcolor; }
 .open, .additions { color: var(--open); }
 .merged, .done { color: var(--merged); }
 .closed, .deletions { color: var(--closed); }

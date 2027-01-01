@@ -23,16 +23,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check that the tag, package.json and README have the same version
+      - name: Check that the tag, package.json and docs have the same version
         run: |
           version=$(jq -r .version package.json)
           if [[ "${GITHUB_REF_NAME}" != "v${version}" ]]; then
             echo "::error::The tag is ${GITHUB_REF_NAME}, but package.json has ${version}"
             exit 1
           fi
-          used=$(grep -oE 'link-hovercard@v?[0-9][0-9A-Za-z.-]*' README.md | sed -E 's/.*@v?//' | sort -u | xargs)
+          used=$(grep -ohE 'link-hovercard@v?[0-9][0-9A-Za-z.-]*' README.md docs/*.md | sed -E 's/.*@v?//' | sort -u | xargs)
           if [[ "${used}" != "${version}" ]]; then
-            echo "::error::The README's examples use ${used} instead of ${version}"
+            echo "::error::The examples in README.md and docs use ${used} instead of ${version}"
             exit 1
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

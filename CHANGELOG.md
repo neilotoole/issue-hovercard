@@ -2,6 +2,21 @@
 
 The changes in each version that affect users. Until v1.0.0, any version can have breaking changes.
 
+## v0.0.9 - 2027-01-01
+
+### Changed
+
+- The status on a card has a tinted background instead of an outline, and a slightly larger, sharper icon.
+  ([#20](https://github.com/neilotoole/link-hovercard/pull/20))
+  - If your site sets its own colors, check that the statuses are still easy to read.
+  - If your cards are dark on a light page, or light on a dark page, set the `theme` option to match the
+    cards. Otherwise, their statuses have less contrast than before.
+
+### Fixed
+
+- A long status, such as a custom one from Jira, no longer sticks out of the side of the card. It wraps.
+  ([#20](https://github.com/neilotoole/link-hovercard/pull/20))
+
 ## v0.0.8 - 2026-12-31
 
 ### Added

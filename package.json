@@ -1,6 +1,6 @@
 {
   "name": "link-hovercard",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "description": "JavaScript widget for web pages: point at a link to an issue or pull request to see its title and status. Works with GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira. One script tag, no dependencies.",
   "keywords": [
     "github",

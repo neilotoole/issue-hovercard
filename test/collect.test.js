@@ -183,7 +183,8 @@ test("collect doesn't ask GitHub again if that wouldn't help", async () => {
   }
 });
 
-test("collect keeps the last card if its service doesn't answer", async () => {
+test("collect keeps the last card if its service doesn't answer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-06T00:00:00Z") });
   const file = path.join(dir, "gitlab-many.md");
   const url = (id) => `https://gitlab.com/g/p/-/issues/${id}`;
   fs.writeFileSync(file, [1, 2, 3, 4, 5, 6].map(url).join("\n"));
@@ -242,7 +243,8 @@ test("collect keeps the last card if its service doesn't answer", async () => {
   );
 });
 
-test("collect keeps the last card if a firewall refuses, but not if the service does", async () => {
+test("collect keeps the last card if a firewall refuses, but not if the service does", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-06T00:00:00Z") });
   const file = path.join(dir, "refused.md");
   const key = (id) => `gitlab.com/g/p#${id}`;
   const html = { "content-type": "text/html; charset=UTF-8" };
@@ -255,6 +257,8 @@ test("collect keeps the last card if a firewall refuses, but not if the service 
     4: () => Response.json({ message: "403 Forbidden" }, { status: 403 }),
     5: () => Response.json({ message: "401 Unauthorized" }, { status: 401 }),
     6: () => new Response("", { status: 401, headers: html }),
+    // Cloudflare's errors are JSON if that's what the request accepts.
+    7: () => Response.json({ status: 403, cloudflare_error: true }, { status: 403 }),
   };
   const ids = Object.keys(answers);
   fs.writeFileSync(file, ids.map((id) => `https://gitlab.com/g/p/-/issues/${id}`).join("\n"));
@@ -276,9 +280,39 @@ test("collect keeps the last card if a firewall refuses, but not if the service 
       [key(4), null],
       [key(5), null],
       [key(6), null],
+      [key(7), "old"],
     ],
   );
-  assert.deepEqual([...unanswered], [key(2), key(3)]);
+  assert.deepEqual([...unanswered], [key(2), key(3), key(7)]);
+});
+
+test("collect doesn't keep a card for more than 7 days", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-10T00:00:00Z") });
+  const file = path.join(dir, "old.md");
+  const key = (id) => `gitlab.com/g/p#${id}`;
+  const url = (id) => `https://gitlab.com/g/p/-/issues/${id}`;
+  fs.writeFileSync(file, [1, 2, 3, 4, 5].map(url).join("\n"));
+  mock.method(globalThis, "fetch", async (asked) =>
+    asked.endsWith("/1")
+      ? Response.json({ title: "new", state: "opened", created_at: issue.createdAt })
+      : new Response("", { status: 403 }),
+  );
+  const old = { type: "issue", state: "open", title: "old" };
+  const cards = {
+    [key(2)]: { ...old, checkedAt: "2026-01-03T00:00:00Z" },
+    [key(3)]: { ...old, checkedAt: "2026-01-02T23:59:59Z" },
+    [key(4)]: { ...old, checkedAt: "x" },
+    // This has the file's own time.
+    [key(5)]: old,
+  };
+  const kept = async (checkedAt) => {
+    const { data } = await collect([file], { previous: { version: 1, checkedAt, cards } });
+    return Object.keys(data.cards);
+  };
+  // An item that's left out, rather than null, can still be looked up live.
+  assert.deepEqual(await kept("2026-01-09T00:00:00Z"), [1, 2, 5].map(key));
+  assert.deepEqual(await kept("2026-01-01T00:00:00Z"), [1, 2].map(key));
+  assert.deepEqual(await kept(undefined), [1, 2].map(key));
 });
 
 test("collect asks other services, but doesn't send them the token", async () => {
@@ -484,7 +518,7 @@ test("the Action keeps published cards if a service doesn't answer", () => {
     const { stderr, data } = run("down.example");
     assert.equal(data.cards[key].title, "t", `attempt ${attempt}`);
     assert.equal(data.cards[key].checkedAt, first.data.checkedAt);
-    assert.match(stderr, /kept the card from .* no answer from down\.example/);
+    assert.match(stderr, /kept the card from .*: down\.example didn't answer, or refused/);
   }
   assert.equal(run("nothing").data.cards[key].checkedAt, undefined);
 

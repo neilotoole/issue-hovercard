@@ -31,6 +31,9 @@ const CONCURRENCY = 4;
 const RETRY_DELAYS_MS = [2_000, 10_000];
 // If GitHub says to wait longer than this, don't.
 const MAX_WAIT_MS = 60_000;
+// How long to keep a card when its service doesn't answer. The item, or the whole
+// site, may not be public any more, so its title can't stay for good.
+const MAX_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 const TEXT_FILE = /\.(adoc|astro|htm|html|ipynb|md|mdx|markdown|rst|txt)$/i;
 const SKIP_DIRS = new Set([".git", "node_modules"]);
 
@@ -271,7 +274,8 @@ async function lookUpOthers(refs) {
  * Get what an earlier data file says about an item.
  * @param {any} previous The file's contents, which could be anything.
  * @param {string} key
- * @returns {Data["cards"][string] | undefined} Undefined if it says nothing usable.
+ * @returns {Data["cards"][string] | undefined} Undefined if it says nothing usable,
+ *   or its card is too old to keep.
  */
 function previousCard(previous, key) {
   if (previous?.version !== 1 || !Object.hasOwn(previous.cards ?? {}, key)) {
@@ -281,8 +285,13 @@ function previousCard(previous, key) {
   if (card === null) {
     return null;
   }
+  if (!isCard(card)) {
+    return undefined;
+  }
   // It may have been kept before, so its own time comes first.
-  return isCard(card) ? { checkedAt: previous.checkedAt, ...card } : undefined;
+  const kept = { checkedAt: previous.checkedAt, ...card };
+  // This is false if the time isn't valid.
+  return Date.now() - Date.parse(kept.checkedAt) <= MAX_KEPT_MS ? kept : undefined;
 }
 
 /**
@@ -290,7 +299,8 @@ function previousCard(previous, key) {
  * @param {string[]} paths
  * @param {{ token?: string, includePrivate?: boolean, giteaHosts?: string[], previous?: any }} options
  *   The token is for GitHub. It isn't sent anywhere else. If a service doesn't
- *   answer, the item's card comes from previous, an earlier data file's contents.
+ *   answer, the item's card comes from previous, an earlier data file's contents,
+ *   unless it's too old.
  * @returns {Promise<{ data: Data, refs: Ref[], unanswered: Set<string> }>}
  *   The data to save, every item that was looked up, and the keys of those whose
  *   service didn't answer.

@@ -46,17 +46,23 @@ jobs:
 
 The `dir` output is the full path of the directory that `cards.json` is in.
 
-If GitHub can't be reached after a few tries, the job fails and the published file stays as it was. If
-another service doesn't answer, or refuses because of its rate limit, or a firewall in front of it blocks
-the job, its items keep the cards that are already on the `branch`, or in the `out` directory. If there's
-neither, such as in a job that uploads the file somewhere else, those items have no card until the service
-answers. An open item whose card is more than a day old says when it was last checked. If a service says
-that an item isn't public, its card is removed.
+If GitHub can't be reached after a few tries, the job fails and the published file stays as it was.
+
+Another service might not answer, or refuse because of its rate limit, or have a firewall that blocks the
+job. Its items then keep the cards that are already on the `branch`, or in the `out` directory, for up to
+7 days after they were last looked up. After that, or if there's no earlier file, such as in a job that
+uploads the file somewhere else, those items have no card until the service answers. An open item whose
+card is more than a day old says when it was last checked.
 
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal
 > GitHub repos are left out unless you set `include-private`. Other services are asked without signing
-> in, so their private items are always left out.
+> in, so they only give public items.
+>
+> If an item is made private later, its title is removed by the next job that looks it up. If its whole
+> site is closed off, so that the job gets no clear answer, that can take 7 days. If a job fails, such as
+> when nothing that your site links to is available, the file stays as it was. To remove a title sooner,
+> edit the file or delete it.
 >
 > With `include-private`, the Action refuses to publish on a branch of a public repo, or if it can't
 > tell whether the repo is public.
@@ -146,9 +152,9 @@ run that yourself. `GITHUB_TOKEN` is needed only if you link to GitHub.
 GITHUB_TOKEN=... npx link-hovercard --out public/link-hovercard docs
 ```
 
-If a service doesn't answer, its items keep the cards that are already in the `--out` directory. If each
-job starts with an empty one, get the last `cards.json` first, and set `--previous` to the directory that
-it's in. To see all the options, run `npx link-hovercard --help`.
+If a service doesn't answer, its items keep the cards that are already in the `--out` directory, for up to
+7 days. If each job starts with an empty one, get the last `cards.json` first, and set `--previous` to the
+directory that it's in. To see all the options, run `npx link-hovercard --help`.
 
 ## The file's format
 
@@ -216,7 +222,7 @@ haven't tested thousands. What to expect as a site grows:
 - **Services other than GitHub have lower limits,** because they're asked about one item at a time,
   without signing in. GitLab.com may allow as few as
   [60 an hour](https://docs.gitlab.com/user/gitlab_com/rate_limits/). Items over the limit keep their
-  last card [if the job has it](#use-the-github-action), and otherwise have none.
+  last card for up to 7 days [if the job has it](#use-the-github-action), and otherwise have none.
 
 If your site has thousands of links, or you run into a problem, please
 [open an issue](https://github.com/neilotoole/link-hovercard/issues/new/choose). We could split the cards

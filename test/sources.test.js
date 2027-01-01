@@ -92,8 +92,14 @@ test("liveSource takes a refusal by GitLab as an answer, not a limit", async () 
 });
 
 test("liveSource can't say if a firewall refuses", async () => {
-  mockFetch({ status: 403, headers: { "content-type": "text/html" } });
-  assert.equal(await liveSource()(parseRef("https://gitlab.com/a/b/-/issues/1")), undefined);
+  mockFetch(
+    { status: 403, headers: { "content-type": "text/html" } },
+    { status: 403, body: { cloudflare_error: true } },
+  );
+  const source = liveSource();
+  const gitlab = (id) => parseRef(`https://gitlab.com/a/b/-/issues/${id}`);
+  assert.equal(await source(gitlab(1)), undefined);
+  assert.equal(await source(gitlab(2)), undefined);
 });
 
 test("liveSource doesn't ask Jira, which would refuse", async () => {

@@ -95,7 +95,8 @@ async function main() {
       : "it isn't available, or isn't public";
     if (!card) {
       const old = expired.has(key)
-        ? `. Its last card, from ${expired.get(key)}, is more than ${MAX_KEPT_DAYS} days old`
+        ? `. Its last card, from ${expired.get(key) ?? "an unknown time"}, wasn't kept, ` +
+          `because that's not in the last ${MAX_KEPT_DAYS} days`
         : "";
       console.warn(`link-hovercard: no card for ${key}: ${why}${old}`);
     } else if (unanswered.has(key)) {

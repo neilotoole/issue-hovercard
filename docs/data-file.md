@@ -61,8 +61,8 @@ card is more than a day old says when it was last checked.
 >
 > If an item is made private later, its title is removed by the next job that looks it up, unless it's on
 > GitHub and you set `include-private`. If its whole site is closed off, so that the job gets no clear
-> answer, that can take 8 days. If a job fails, such as when there are no cards left to write, the file
-> stays as it was.
+> answer, that can take 8 days. If a job fails, the file stays as it was. That happens if GitHub can't be
+> reached, or if every item that your site links to is gone or private.
 >
 > To remove a title sooner, delete the whole `branch`, or the file in your `out` directory, and run the job
 > again. Don't delete only the file from the branch, because the Action won't replace a branch that it

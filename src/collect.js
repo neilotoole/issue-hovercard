@@ -296,16 +296,32 @@ function previousCard(previous, key) {
 }
 
 /**
+ * Say why there are no cards, such as "not available or not public: 3".
+ * @param {Ref[]} refs
+ * @param {Set<string>} unanswered
+ */
+function whyNone(refs, unanswered) {
+  const silent = refs.filter(({ key }) => unanswered.has(key));
+  const hosts = new Set(silent.map(({ host }) => host));
+  const unavailable = refs.length - silent.length;
+  return [
+    ...(unavailable ? [`not available or not public: ${unavailable}`] : []),
+    ...(silent.length
+      ? [`no answer, or refused: ${silent.length}, from ${[...hosts].join(" and ")}`]
+      : []),
+  ].join("; ");
+}
+
+/**
  * Look up the issues and PRs that some files link to.
  * @param {string[]} paths
  * @param {{ token?: string, includePrivate?: boolean, giteaHosts?: string[], previous?: any }} options
  *   The token is for GitHub. It isn't sent anywhere else. If a service doesn't
  *   answer, the item's card comes from previous, an earlier data file's contents,
  *   unless it's too old.
- * @returns {Promise<{ data: Data, refs: Ref[], unanswered: Set<string>, expired: Map<string, string> }>}
+ * @returns {Promise<{ data: Data, refs: Ref[], unanswered: Set<string>, expired: Map<string, string | undefined> }>}
  *   The data to save, every item that was looked up, the keys of those whose
- *   service didn't answer, and when those whose last card is now too old to keep
- *   were looked up.
+ *   service didn't answer, and the times of their last cards that weren't kept.
  * @throws {Error} If GitHub can't be asked, or there's nothing to show, so that a
  *   caller doesn't replace a good file with a bad one.
  */
@@ -327,23 +343,26 @@ export async function collect(paths, { token, includePrivate, giteaHosts, previo
   const unanswered = new Set(
     refs.map(({ key }) => key).filter((key) => !Object.hasOwn(found, key)),
   );
-  /** @type {Map<string, string>} */
+  /** @type {Map<string, string | undefined>} */
   const expired = new Map();
   for (const key of unanswered) {
     const card = previousCard(previous, key);
     if (card) {
       const age = Date.now() - Date.parse(card.checkedAt);
-      // A time far in the future is wrong, and would keep the card until then. If the
-      // time isn't valid, neither of these is true.
+      // A time far in the future is wrong, and would keep the card until then. This is
+      // also false if the time isn't valid.
       if (Math.abs(age) <= MAX_KEPT_DAYS * DAY_MS) {
         found[key] = card;
-      } else if (age > MAX_KEPT_DAYS * DAY_MS) {
+      } else {
         expired.set(key, card.checkedAt);
       }
     }
   }
-  if (!Object.values(found).some(Boolean)) {
-    throw new Error("none of the linked issues and PRs are available");
+  // If a card has expired, its title has to go, even if that leaves no cards.
+  if (!Object.values(found).some(Boolean) && expired.size === 0) {
+    throw new Error(
+      `no cards to write, so any earlier file stays as it was (${whyNone(refs, unanswered)})`,
+    );
   }
   // Keep the file in a steady order, because the lookups finish in any order.
   const cards = Object.fromEntries(

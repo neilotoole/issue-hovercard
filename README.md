@@ -133,8 +133,8 @@ change its colors, set any of these CSS properties. These are the defaults for l
 }
 ```
 
-Set only the ones that you want to change. They apply to dark cards too, so if your site has a dark theme,
-set its colors as well:
+The background of a status is a tint of its color. Set only the properties that you want to change. They
+apply to dark cards too, so if your site has a dark theme, set its colors as well:
 
 ```css
 @media (prefers-color-scheme: dark) {
@@ -145,6 +145,9 @@ set its colors as well:
 ```
 
 If your site has its own light and dark switch, use its selector instead, such as `html.dark`.
+
+If you make the cards dark on a light page, or light on a dark page, also set the
+[`theme` option](#options) to match the cards, so that their statuses are easy to read.
 
 ## Use your own data file
 

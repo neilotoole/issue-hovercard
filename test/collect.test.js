@@ -242,6 +242,45 @@ test("collect keeps the last card if its service doesn't answer", async () => {
   );
 });
 
+test("collect keeps the last card if a firewall refuses, but not if the service does", async () => {
+  const file = path.join(dir, "refused.md");
+  const key = (id) => `gitlab.com/g/p#${id}`;
+  const html = { "content-type": "text/html; charset=UTF-8" };
+  const answers = {
+    1: () => Response.json({ title: "new", state: "opened", created_at: issue.createdAt }),
+    // A bot check, or a firewall that blocks the job.
+    2: () => new Response("<title>Just a moment...</title>", { status: 403, headers: html }),
+    3: () => new Response(null, { status: 403 }),
+    // The item has been made private, so its title mustn't stay in the file.
+    4: () => Response.json({ message: "403 Forbidden" }, { status: 403 }),
+    5: () => Response.json({ message: "401 Unauthorized" }, { status: 401 }),
+    6: () => new Response("", { status: 401, headers: html }),
+  };
+  const ids = Object.keys(answers);
+  fs.writeFileSync(file, ids.map((id) => `https://gitlab.com/g/p/-/issues/${id}`).join("\n"));
+  mock.method(globalThis, "fetch", async (asked) => answers[asked.split("/").pop()]());
+  const old = { type: "issue", state: "open", title: "old" };
+  const { data, unanswered } = await collect([file], {
+    previous: {
+      version: 1,
+      checkedAt: "2026-01-05T00:00:00Z",
+      cards: Object.fromEntries(ids.map((id) => [key(id), old])),
+    },
+  });
+  assert.deepEqual(
+    Object.entries(data.cards).map(([k, card]) => [k, card?.title ?? null]),
+    [
+      [key(1), "new"],
+      [key(2), "old"],
+      [key(3), "old"],
+      [key(4), null],
+      [key(5), null],
+      [key(6), null],
+    ],
+  );
+  assert.deepEqual([...unanswered], [key(2), key(3)]);
+});
+
 test("collect asks other services, but doesn't send them the token", async () => {
   const fields = {
     summary: "t",

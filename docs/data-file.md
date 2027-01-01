@@ -47,10 +47,11 @@ jobs:
 The `dir` output is the full path of the directory that `cards.json` is in.
 
 If GitHub can't be reached after a few tries, the job fails and the published file stays as it was. If
-another service doesn't answer, or refuses because of its rate limit, its items keep the cards that are
-already on the `branch`, or in the `out` directory. If there's neither, such as in a job that uploads the
-file somewhere else, those items have no card until the service answers. An open item whose card is more
-than a day old says when it was last checked.
+another service doesn't answer, or refuses because of its rate limit, or a firewall in front of it blocks
+the job, its items keep the cards that are already on the `branch`, or in the `out` directory. If there's
+neither, such as in a job that uploads the file somewhere else, those items have no card until the service
+answers. An open item whose card is more than a day old says when it was last checked. If a service says
+that an item isn't public, its card is removed.
 
 > [!WARNING]
 > Anyone who can read the file can read the titles in it. That's why items in private and internal

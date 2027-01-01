@@ -345,7 +345,7 @@ test("collect says why there's nothing to show", async () => {
   mock.method(
     globalThis,
     "fetch",
-    async (url) => new Response("", { status: url.includes("gitlab.com") ? 404 : 403 }),
+    async (url) => new Response("", { status: new URL(url).host === "gitlab.com" ? 404 : 403 }),
   );
   const none = "no cards to write, so any earlier file stays as it was";
   assert.equal(await message(2), `${none} (not available or not public: 2)`);

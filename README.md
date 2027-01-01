@@ -116,10 +116,10 @@ init({ sources: [(ref) => lookUp(ref)] }); // your own function
 The function returns [a card](docs/data-file.md#cards), such as
 `{ type: "pr", state: "merged", title: "Add a thing" }`.
 
-### Colors
+### Styling
 
-The card uses your page's font, and grows if the reader has set a larger font size in their browser.
-To change its colors, set any of these CSS properties:
+The card uses your page's font, and grows if the reader has set a larger font size in their browser. To
+change its colors, set any of these CSS properties. These are the defaults for light pages:
 
 ```css
 :root {
@@ -132,6 +132,19 @@ To change its colors, set any of these CSS properties:
   --link-hovercard-closed: #cf222e;
 }
 ```
+
+Set only the ones that you want to change. They apply to dark cards too, so if your site has a dark theme,
+set its colors as well:
+
+```css
+@media (prefers-color-scheme: dark) {
+  :root {
+    --link-hovercard-bg: #161b22;
+  }
+}
+```
+
+If your site has its own light and dark switch, use its selector instead, such as `html.dark`.
 
 ## Use your own data file
 

@@ -72,9 +72,9 @@ card is more than a day old says when it was last checked.
 >   if it has the last file, which it doesn't if it uploads the file somewhere else.
 >
 > To remove a title yourself, delete the whole `branch`, or the file in your `out` directory or wherever
-> you upload it, and run the job again. Don't delete only the file from the branch, because the Action won't replace a branch that it
-> doesn't recognize. If you set `include-private` and the item is on GitHub, first remove your link to it,
-> or the job will write its title again.
+> you upload it, and run the job again. Don't delete only the file from the branch, because the Action won't
+> replace a branch that it doesn't recognize. If you set `include-private` and the item is on GitHub, first
+> remove your link to it, or the job will write its title again.
 >
 > With `include-private`, the Action refuses to publish on a branch of a public repo, or if it can't
 > tell whether the repo is public.

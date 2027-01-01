@@ -76,9 +76,29 @@ export async function readCard({ service }, res) {
   if (res.ok) {
     return SERVICES[service].toCard(await res.json());
   }
-  // GitHub also uses 403 for its rate limit.
-  const refused = (res.status === 401 || res.status === 403) && service !== "github";
-  return refused || res.status === 404 || res.status === 410 ? null : undefined;
+  const isPrivate = service !== "github" && (await refuses(res));
+  return isPrivate || res.status === 404 || res.status === 410 ? null : undefined;
+}
+
+/**
+ * Whether a service other than GitHub, which also uses 403 for its rate limit, says
+ * that an item isn't public. If so, its title mustn't stay in a data file.
+ * @param {Response} res
+ */
+async function refuses(res) {
+  // Jira sends this for a private item. Its type says nothing: Bitbucket's own 401
+  // isn't JSON.
+  if (res.status === 401) {
+    return true;
+  }
+  // A firewall or bot check in front of a service sends 403 too, usually with a web
+  // page. A service's API is expected to send JSON.
+  const type = res.headers.get("content-type") ?? "";
+  if (res.status !== 403 || !/^application\/json\b/i.test(type)) {
+    return false;
+  }
+  // Cloudflare's errors are also JSON, because that's what ask() accepts.
+  return !(await res.json())?.cloudflare_error;
 }
 
 /**

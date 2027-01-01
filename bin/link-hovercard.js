@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { collect } from "../src/collect.js";
+import { collect, MAX_KEPT_DAYS } from "../src/collect.js";
 
 // The file's name in the --out directory. If the cards are ever split into more
 // files, this is still the one that a page loads first.
@@ -20,7 +20,8 @@ finds links to GitHub, GitLab, Gitea, Forgejo, Bitbucket and Jira.
   --gitea-host HOST   A host that runs Gitea or Forgejo, such as git.example.com.
                       Codeberg and gitea.com are already known. Can be repeated.
   --previous DIR      A directory that this wrote earlier. If a service other than
-                      GitHub doesn't answer, its items keep their cards from there.
+                      GitHub doesn't answer, its items keep their cards from there,
+                      for up to ${MAX_KEPT_DAYS} days after they were last looked up.
                       By default, this is the --out directory.
   --include-private   Include items in GitHub repos that aren't public. Anyone who
                       can read ${FILE_NAME} can then read their titles.
@@ -78,7 +79,7 @@ async function main() {
       throw new Error(`--${name} must be a directory for ${FILE_NAME}, not a file: ${dir}`);
     }
   }
-  const { data, refs, unanswered } = await collect(positionals, {
+  const { data, refs, unanswered, expired } = await collect(positionals, {
     token,
     includePrivate: values["include-private"],
     giteaHosts: values["gitea-host"],
@@ -90,10 +91,13 @@ async function main() {
   for (const { key, host } of refs) {
     const card = data.cards[key];
     const why = unanswered.has(key)
-      ? `no answer from ${host}`
+      ? `${host} didn't answer, or refused`
       : "it isn't available, or isn't public";
     if (!card) {
-      console.warn(`link-hovercard: no card for ${key}: ${why}`);
+      const old = expired.has(key)
+        ? `. Its last card, from ${expired.get(key)}, is more than ${MAX_KEPT_DAYS} days old`
+        : "";
+      console.warn(`link-hovercard: no card for ${key}: ${why}${old}`);
     } else if (unanswered.has(key)) {
       console.warn(`link-hovercard: kept the card from ${card.checkedAt} for ${key}: ${why}`);
     }

@@ -133,13 +133,20 @@ change its colors, set any of these CSS properties. These are the defaults for l
 }
 ```
 
-The background of a status is a tint of its color. Set only the properties that you want to change. They
-apply to dark cards too, so if your site has a dark theme, set its colors as well:
+The background of a status is a tint of its color. Set only the properties that you want to change. Each
+one that you set applies to dark cards too, so if your site has a dark theme, set the same ones again for
+that. These are the defaults for dark pages:
 
 ```css
 @media (prefers-color-scheme: dark) {
   :root {
     --link-hovercard-bg: #161b22;
+    --link-hovercard-border: #3d444d;
+    --link-hovercard-text: #f0f6fc;
+    --link-hovercard-muted: #9198a1;
+    --link-hovercard-open: #3fb950;
+    --link-hovercard-merged: #ab7df8;
+    --link-hovercard-closed: #f85149;
   }
 }
 ```

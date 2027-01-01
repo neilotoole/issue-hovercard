@@ -239,7 +239,7 @@ test("collect keeps the last card if its service doesn't answer", async (t) => {
   mock.method(globalThis, "fetch", async () => new Response("", { status: 429 }));
   const { data: all } = await collect([file], { previous: { version: 1, checkedAt, cards } });
   assert.deepEqual(Object.keys(all.cards), [1, 2, 3, 4].map(key));
-  await assert.rejects(collect([file], {}), /available/);
+  await assert.rejects(collect([file], {}), /no answer, or refused: 6, from gitlab\.com/);
 });
 
 test("collect keeps the last card if a firewall refuses, but not if the service does", async (t) => {
@@ -312,11 +312,47 @@ test("collect doesn't keep a card for more than 8 days", async (t) => {
     return [Object.keys(data.cards), Object.fromEntries(expired)];
   };
   // An item that's left out, rather than null, can still be looked up live.
-  const third = { [key(3)]: "2026-01-02T23:59:59Z" };
+  // A time that's wrong is no reason to keep a title.
+  const third = {
+    [key(3)]: "2026-01-02T23:59:59Z",
+    [key(4)]: "x",
+    [key(6)]: "2099-01-01T00:00:00Z",
+  };
   const first = "2026-01-01T00:00:00Z";
   assert.deepEqual(await look("2026-01-09T00:00:00Z"), [[1, 2, 5].map(key), third]);
   assert.deepEqual(await look(first), [[1, 2].map(key), { ...third, [key(5)]: first }]);
-  assert.deepEqual(await look(undefined), [[1, 2].map(key), third]);
+  assert.deepEqual(await look(undefined), [[1, 2].map(key), { ...third, [key(5)]: undefined }]);
+
+  // If there's nothing else to write, the old titles still have to go.
+  mock.restoreAll();
+  mock.method(globalThis, "fetch", async () => new Response("", { status: 403 }));
+  delete cards[key(2)];
+  assert.deepEqual(await look(first), [[], { ...third, [key(5)]: first }]);
+});
+
+test("collect says why there's nothing to show", async () => {
+  const file = path.join(dir, "why.md");
+  const links = [
+    "https://gitlab.com/g/p/-/issues/1",
+    "https://gitlab.com/g/p/-/issues/2",
+    "https://git.example/g/p/-/issues/3",
+    "https://git.example/g/p/-/issues/4",
+  ];
+  const message = async (count) => {
+    fs.writeFileSync(file, links.slice(0, count).join("\n"));
+    return collect([file], {}).then(assert.fail, (err) => err.message);
+  };
+  mock.method(
+    globalThis,
+    "fetch",
+    async (url) => new Response("", { status: new URL(url).host === "gitlab.com" ? 404 : 403 }),
+  );
+  const none = "no cards to write, so any earlier file stays as it was";
+  assert.equal(await message(2), `${none} (not available or not public: 2)`);
+  assert.equal(
+    await message(4),
+    `${none} (not available or not public: 2; no answer, or refused: 2, from git.example)`,
+  );
 });
 
 test("collect asks in a random order, so that a rate limit doesn't starve any", async (t) => {
@@ -380,7 +416,7 @@ test("collect keeps the last cards if only dead links are answered", async (t) =
   };
   const checkedAt = "2026-01-09T00:00:00Z";
   assert.deepEqual(await look(checkedAt), { [key(1)]: null, [key(2)]: { ...old, checkedAt } });
-  await assert.rejects(look("2026-01-01T00:00:00Z"), /available/);
+  assert.deepEqual(await look("2026-01-01T00:00:00Z"), { [key(1)]: null });
 });
 
 test("the command says why an item has no card", () => {
@@ -408,7 +444,7 @@ test("the command says why an item has no card", () => {
   assert.deepEqual(stderr.trim().split("\n"), [
     "link-hovercard: no card for gitlab.com/g/p#2: it isn't available, or isn't public",
     "link-hovercard: no card for gitlab.com/g/p#3: gitlab.com didn't answer, or refused. " +
-      "Its last card, from 2026-01-02T00:00:00Z, is more than 8 days old",
+      "Its last card, from 2026-01-02T00:00:00Z, wasn't kept, because that's not in the last 8 days",
     "link-hovercard: no card for gitlab.com/g/p#4: gitlab.com didn't answer, or refused",
   ]);
 });

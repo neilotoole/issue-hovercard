@@ -61,11 +61,18 @@ card is more than a day old says when it was last checked.
 >
 > If an item is made private later, its title is removed by the next job that looks it up, unless it's on
 > GitHub and you set `include-private`. If its whole site is closed off, so that the job gets no clear
-> answer, that can take 8 days. If a job fails, the file stays as it was. That happens if GitHub can't be
-> reached, or if every item that your site links to is gone or private.
+> answer, that can take 8 days.
 >
-> To remove a title sooner, delete the whole `branch`, or the file in your `out` directory, and run the job
-> again. Don't delete only the file from the branch, because the Action won't replace a branch that it
+> But if a job fails, the file that your site uses stays as it was, with its old titles. A job fails if:
+>
+> - GitHub can't be reached
+> - your site no longer links to any issues or PRs
+> - there isn't a single card to write, because each item is gone or private, or its service didn't answer.
+>   The exception is when a card that's more than 8 days old has to be removed. The job can only know that
+>   if it has the last file, which it doesn't if it uploads the file somewhere else.
+>
+> To remove a title yourself, delete the whole `branch`, or the file in your `out` directory or wherever
+> you upload it, and run the job again. Don't delete only the file from the branch, because the Action won't replace a branch that it
 > doesn't recognize. If you set `include-private` and the item is on GitHub, first remove your link to it,
 > or the job will write its title again.
 >
@@ -188,7 +195,7 @@ If you write the file yourself, the keys have to be in lowercase:
 | Jira                 | `issues.example.com/abc-1`   |
 
 `checkedAt` is when the cards were looked up. A card that's older than the rest can have a `checkedAt` of
-its own.
+its own. Without a valid time, a card isn't kept when its service doesn't answer.
 
 New versions of the widget will always be able to read version 1 files. If there's ever another format,
 the Action and the command won't write it unless you ask them to.

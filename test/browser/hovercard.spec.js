@@ -335,6 +335,14 @@ test("the status icon is the size it was drawn for, so it's sharp", async ({ pag
   expect((await state.boundingBox()).height).toBeCloseTo(20, 2);
 });
 
+test("the status has a tint of its color, which a site can change", async ({ page }) => {
+  const style = "<style>:root { --link-hovercard-merged: rgb(0, 0, 255) }</style>";
+  await openPage(page, style + LINKS + DROP_IN);
+  await page.hover("#pr");
+  const state = page.locator(CARD).locator(".state");
+  await expect(state).toHaveCSS("background-color", "color(srgb 0 0 1 / 0.15)");
+});
+
 for (const [name, style, colorScheme, theme] of [
   ["a light page on a dark system", "", "dark", "light"],
   ["a dark page on a light system", "body { background: #0d1117 }", "light", "dark"],
@@ -450,6 +458,7 @@ async function expectAccessible(page) {
   expect(violations).toEqual([]);
   // Otherwise, a card that axe can't see into would pass.
   expect(passes.map(({ id }) => id)).toContain("color-contrast");
+  return passes;
 }
 
 for (const theme of ["light", "dark"]) {
@@ -470,7 +479,13 @@ for (const theme of ["light", "dark"]) {
     for (const state of states) {
       await page.hover(`#${state}`);
       await expect(page.locator(CARD).locator(`.state.${state}`)).toBeVisible();
-      await expectAccessible(page);
+      const passes = await expectAccessible(page);
+      // ACCESSIBILITY.md promises more than axe asks for.
+      const { nodes } = passes.find(({ id }) => id === "color-contrast");
+      expect(nodes.some(({ html }) => html.includes(`class="state ${state}"`))).toBe(true);
+      for (const { html, any } of nodes) {
+        expect(any[0].data.contrastRatio, html).toBeGreaterThanOrEqual(5);
+      }
     }
   });
 }
@@ -557,6 +572,7 @@ test("the card is readable in a high contrast mode", async ({ page, browserName 
         border: style(".card").borderTopColor,
         title: style(".title").color,
         state: style(".state").color,
+        stateBorder: style(".state").borderTopColor,
         icon: style(".state svg").fill,
       },
     };
@@ -569,6 +585,7 @@ test("the card is readable in a high contrast mode", async ({ page, browserName 
     border: text,
     title: text,
     state: text,
+    stateBorder: text,
     icon: text,
   });
 });

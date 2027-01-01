@@ -133,8 +133,8 @@ change its colors, set any of these CSS properties. These are the defaults for l
 }
 ```
 
-Set only the ones that you want to change. They apply to dark cards too, so if your site has a dark theme,
-set its colors as well:
+The background of a status is a tint of its color. Set only the properties that you want to change. They
+apply to dark cards too, so if your site has a dark theme, set its colors as well:
 
 ```css
 @media (prefers-color-scheme: dark) {

@@ -72,13 +72,17 @@ export const CSS = `
 .ref, .meta, .note { color: var(--muted); font-size: calc(13 * var(--u)); }
 
 .state {
+  --state: var(--muted);
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: calc(4 * var(--u));
   padding: var(--u) calc(8 * var(--u));
-  color: var(--muted);
-  border: 1px solid currentcolor;
+  /* The text color keeps the label readable on the tint, in light and dark. */
+  color: color-mix(in srgb, var(--state) 80%, var(--text));
+  background: color-mix(in srgb, var(--state) 15%, transparent);
+  /* A high contrast mode removes the tint, and makes this border visible. */
+  border: 1px solid transparent;
   border-radius: 2em;
   font-size: calc(12 * var(--u));
   font-weight: 700;
@@ -89,9 +93,11 @@ export const CSS = `
 
 /* The size that the icons were drawn for. At another, their lines are blurred. */
 .state svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: currentcolor; }
-.open, .additions { color: var(--open); }
-.merged, .done { color: var(--merged); }
-.closed, .deletions { color: var(--closed); }
+.state.open { --state: var(--open); }
+.state.merged, .state.done { --state: var(--merged); }
+.state.closed { --state: var(--closed); }
+.additions { color: var(--open); }
+.deletions { color: var(--closed); }
 .title { margin-bottom: calc(6 * var(--u)); font-weight: 700; }
 .note { margin-top: calc(4 * var(--u)); }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }

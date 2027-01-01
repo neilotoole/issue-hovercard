@@ -10,8 +10,8 @@ covers what works today, and what doesn't yet.
 - **Closing a card:** press Escape. The focus or the pointer can stay where it is.
 - **Pointer:** a card stays open while the pointer is on it, so you can move onto it to read it.
 - **Text size:** the card grows if you set a larger font size in your browser.
-- **Contrast:** with the default colors, all text has a contrast of at least 5:1 with the card, on both
-  the light and dark cards. A site can change the colors, and is then responsible for the contrast.
+- **Contrast:** with the default colors, all text has a contrast of at least 5:1 with what's behind it,
+  on both the light and dark cards. A site can change the colors, and is then responsible for the contrast.
 - **Color:** each state has a name and an icon, and line counts have a plus or minus sign, so nothing
   depends on color alone.
 - **High contrast:** in a high contrast mode, such as a Windows contrast theme, the card uses that

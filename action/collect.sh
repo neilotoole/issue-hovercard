@@ -26,6 +26,13 @@ if [[ -n "${INPUT_BRANCH}" ]]; then
   # There's no branch before the first run. If it has other files, publish.sh stops.
   if [[ -n "${old}" ]]; then
     git fetch --quiet --depth=1 origin "refs/heads/${INPUT_BRANCH}"
+    # publish.sh would refuse too, but only after every lookup, and without saying why.
+    if [[ "$(git ls-tree --name-only FETCH_HEAD)" == link-hovercard-data.json ]]; then
+      echo "link-hovercard: branch ${INPUT_BRANCH} has link-hovercard-data.json, which is called" \
+        "cards.json since v0.0.8. Set \"branch\" to a new name, and delete the old branch when" \
+        "your site no longer uses it." >&2
+      exit 1
+    fi
     mkdir -p "${previous}"
     if git show FETCH_HEAD:cards.json >"${previous}/cards.json"; then
       args+=(--previous "${previous}")

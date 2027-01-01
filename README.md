@@ -272,6 +272,20 @@ websites' pages read it.
 }
 ```
 
+If you write the file yourself, the keys have to be in lowercase:
+
+| Link to              | Key                          |
+| -------------------- | ---------------------------- |
+| GitHub               | `owner/repo#1`               |
+| GitLab issue         | `gitlab.com/group/project#1` |
+| GitLab merge request | `gitlab.com/group/project!1` |
+| Gitea, Forgejo       | `codeberg.org/owner/repo#1`  |
+| Bitbucket            | `bitbucket.org/owner/repo#1` |
+| Jira                 | `issues.example.com/abc-1`   |
+
+`checkedAt` is when the cards were looked up. A card that's older than the rest can have a `checkedAt` of
+its own.
+
 New versions of the widget will always be able to read version 1 files. If there's ever another format,
 the Action and the command won't write it unless you ask them to.
 

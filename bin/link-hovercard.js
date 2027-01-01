@@ -70,9 +70,13 @@ async function main() {
   if (!values.out || positionals.length === 0) {
     throw new Error("--out and at least one path are required; see --help");
   }
-  // Before v0.0.8, this was a file.
-  if (/\.json$/i.test(values.out)) {
-    throw new Error(`--out is a directory, to write ${FILE_NAME} in, but got ${values.out}`);
+  // Before v0.0.8, these were files.
+  for (const name of /** @type {const} */ (["out", "previous"])) {
+    const dir = values[name];
+    const isFile = dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === false;
+    if (dir && (isFile || /\.json$/i.test(dir))) {
+      throw new Error(`--${name} must be a directory for ${FILE_NAME}, not a file: ${dir}`);
+    }
   }
   const { data, refs, unanswered } = await collect(positionals, {
     token,

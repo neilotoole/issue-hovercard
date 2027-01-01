@@ -314,10 +314,17 @@ test("the command checks its arguments", () => {
   assert.equal(noToken.status, 1);
   const missing = run(["--previous", "none", "--out", "x", dir]);
   assert.match(missing.stderr, /can't use the earlier cards in none[\\/]cards\.json/);
-  // It was a file before v0.0.8.
-  const file = run(["--out", "public/data.json", dir]);
-  assert.match(file.stderr, /--out is a directory/);
-  assert.equal(file.status, 1);
+  // These were files before v0.0.8. There's no token, so this is before any lookup.
+  for (const [args, name] of [
+    [["--out", "public/data.json"], "out"],
+    [["--out", path.join(dir, "none.md")], "out"],
+    [["--out", "x", "--previous", "old.json"], "previous"],
+    [["--out", "x", "--previous", path.join(dir, "none.md")], "previous"],
+  ]) {
+    const { status, stderr } = run([...args, dir]);
+    assert.match(stderr, new RegExp(`--${name} must be a directory`));
+    assert.equal(status, 1);
+  }
 });
 
 test("the Action writes cards.json where its inputs say", () => {
@@ -394,7 +401,7 @@ test("the Action keeps published cards if a service doesn't answer", () => {
       return Response.json({ title: "t", state: "opened", created_at: "2026-01-02" });
     };`,
   );
-  const run = (down) => {
+  const bash = (script, down, ...args) => {
     const env = {
       PATH: process.env.PATH,
       NODE_OPTIONS: `--import ${mocked}`,
@@ -408,19 +415,23 @@ test("the Action keeps published cards if a service doesn't answer", () => {
       INPUT_GITEA_HOSTS: "",
       INPUT_INCLUDE_PRIVATE: "false",
     };
-    // Each run of a workflow starts with an empty directory.
+    return spawnSync("bash", [path.join(root, "action", script), ...args], {
+      cwd: work,
+      encoding: "utf8",
+      env,
+    });
+  };
+  // Each run of a workflow starts with an empty directory.
+  const clean = () => {
     fs.rmSync(temp, { recursive: true });
     fs.mkdirSync(temp);
+  };
+  const run = (down) => {
+    clean();
     const out = path.join(temp, "link-hovercard");
-    const bash = (script, ...args) =>
-      spawnSync("bash", [path.join(root, "action", script), ...args], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-    const { status, stderr } = bash("collect.sh");
+    const { status, stderr } = bash("collect.sh", down);
     assert.equal(status, 0, stderr);
-    const published = bash("publish.sh", out, "cards");
+    const published = bash("publish.sh", down, out, "cards");
     assert.equal(published.status, 0, published.stderr);
     const data = JSON.parse(fs.readFileSync(path.join(out, "cards.json"), "utf8"));
     return { stderr, data };
@@ -437,6 +448,27 @@ test("the Action keeps published cards if a service doesn't answer", () => {
     assert.match(stderr, /kept the card from .* no answer from down\.example/);
   }
   assert.equal(run("nothing").data.cards[key].checkedAt, undefined);
+
+  // A branch from before v0.0.8 has the file's old name.
+  const git = (input, ...args) =>
+    execFileSync("git", args, { cwd: work, encoding: "utf8", input }).trim();
+  const blob = git("{}", "hash-object", "-w", "--stdin");
+  const tree = git(`100644 blob ${blob}\tlink-hovercard-data.json\n`, "mktree");
+  const commit = git(
+    "",
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@example.com",
+    "commit-tree",
+    tree,
+  );
+  git("", "push", "-q", "--force", "origin", `${commit}:refs/heads/cards`);
+  clean();
+  const old = bash("collect.sh", "nothing");
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /Set "branch" to a new name/);
+  assert.ok(!fs.existsSync(path.join(temp, "link-hovercard")), "nothing was looked up");
 });
 
 test("check.sh refuses private titles on a public branch", () => {

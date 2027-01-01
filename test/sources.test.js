@@ -120,7 +120,7 @@ test("fileSource uses a card's own time if it has one", async () => {
   assert.equal((await source(ref(2))).checkedAt, Date.parse("2026-01-05T00:00:00Z"));
 });
 
-// The README promises that new versions of the widget will read version 1 files. If
+// docs/data-file.md promises that new versions of the widget will read version 1 files. If
 // this fails, change the code and not the file.
 test("fileSource reads every kind of card in a version 1 file", async () => {
   const body = JSON.parse(fs.readFileSync(new URL("cards-v1.json", import.meta.url), "utf8"));
